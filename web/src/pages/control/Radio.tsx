@@ -5,7 +5,7 @@ import { formatClock } from "../../lib/format.ts";
 import { audioName, incomingTone, KIND_LABELS, parseCue, senderLabel, senderOptions, thread, TONE_LABELS, unreadByTeam } from "../../lib/messages.ts";
 import { api, errorText, notify } from "../../lib/session.ts";
 import type { Game, Message, OverviewTeam } from "../../lib/types.ts";
-import { Field } from "../../ui/components.tsx";
+import { Badge, Button, EmptyState, Field, Notice, Select, Textarea } from "../../ui/components.tsx";
 import { Icon } from "../../ui/icons.tsx";
 
 export type Thread = string | "all" | "inbox";
@@ -13,10 +13,30 @@ export type SendKind = "chat" | "hint" | "story";
 
 /** Zuletzt gesehene Nachricht je Team, über den Wechsel der Reiter hinweg. */
 const seen: Record<string, number> = {};
+const watchers = new Set<() => void>();
+
+/** Markiert eine Meldung als gelesen und sagt allen Zählern (Reiter, Teamliste) Bescheid. */
+function markSeen(teamId: string, id: number): boolean {
+  if (id <= (seen[teamId] ?? 0)) return false;
+  seen[teamId] = id;
+  watchers.forEach((fn) => fn());
+  return true;
+}
 
 /** Ungelesene Meldungen von Teams, für die Zahl am Reiter. */
 export function unreadTotal(messages: Message[]): number {
   return Object.values(unreadByTeam(messages, seen)).reduce((a, b) => a + b, 0);
+}
+
+/** Wie unreadTotal, rechnet aber neu, sobald im Funk etwas gelesen wird (der Zähler am Reiter bleibt sonst veraltet). */
+export function useUnread(messages: Message[]): number {
+  const [, rerender] = useState(0);
+  useEffect(() => {
+    const fn = () => rerender((n) => n + 1);
+    watchers.add(fn);
+    return () => void watchers.delete(fn);
+  }, []);
+  return unreadTotal(messages);
 }
 
 export function MessageBubble({ m, game, showTeam, onReply }: { m: Message; game: Game | null; showTeam?: boolean; onReply?: () => void }) {
@@ -24,29 +44,36 @@ export function MessageBubble({ m, game, showTeam, onReply }: { m: Message; game
   const tone = incomingTone(m);
   const cue = m.kind === "cue" ? parseCue(m.body) : null;
   const who = incoming ? (m.team_name ?? "Team") : senderLabel(m.sender, game);
+  const to = !incoming ? (m.team_id ? (m.team_name ?? "Team") : "alle") : null;
   return (
     <li class={`msg ${incoming ? "in" : "out"}${m.team_id === null ? " broadcast" : ""}${tone !== "normal" ? ` tone-${tone}` : ""}`}>
-      <div class="msg-head small">
-        <strong>{who}</strong>
-        {!incoming && showTeam && <span class="muted"> an {m.team_id ? (m.team_name ?? "Team") : "alle"}</span>}
-        {!incoming && m.team_id === null && !showTeam && <span class="muted"> an alle</span>}
-        {m.kind !== "chat" && <span class="badge quiet">{KIND_LABELS[m.kind]}</span>}
-        {tone !== "normal" && <span class="badge strong">{TONE_LABELS[tone]}</span>}
-        <span class="spacer" />
-        <span class="num muted">{formatClock(m.created_at)}</span>
+      <div class="msg-head">
+        <strong class="msg-who">{who}</strong>
+        {to && (showTeam || m.team_id === null) && <span class="muted">an {to}</span>}
+        {m.kind !== "chat" && <Badge variant="neutral">{KIND_LABELS[m.kind]}</Badge>}
+        {tone !== "normal" && (
+          <Badge variant="warn">
+            <Icon name="alert" size={16} />
+            {TONE_LABELS[tone]}
+          </Badge>
+        )}
+        <span class="msg-time num">{formatClock(m.created_at)}</span>
       </div>
       {cue ? (
-        <p>
-          <Icon name="sound" size={14} /> Klang „{audioName(cue.audio)}“ mit {Math.round((cue.volume ?? 0.8) * 100)} %{cue.text ? ` · ${cue.text}` : ""}
+        <p class="msg-cue">
+          <Icon name="sound" size={16} />
+          <span>
+            Klang „{audioName(cue.audio)}“ mit {Math.round((cue.volume ?? 0.8) * 100)} %{cue.text ? ` · ${cue.text}` : ""}
+          </span>
         </p>
       ) : (
         <p class="msg-body">{m.body}</p>
       )}
-      {!incoming && m.user_name && <span class="small muted">gesendet von {m.user_name}</span>}
+      {!incoming && m.user_name && <span class="msg-by">gesendet von {m.user_name}</span>}
       {incoming && onReply && (
-        <button type="button" class="btn small msg-reply" onClick={onReply}>
-          <Icon name="send" /> Antworten
-        </button>
+        <Button size="sm" icon="send" class="msg-reply" onClick={onReply}>
+          Antworten
+        </Button>
       )}
     </li>
   );
@@ -87,16 +114,11 @@ export function Radio({
 
   const shown = current === "inbox" ? messages.filter((m) => m.direction === "from_team") : thread(messages, current === "all" ? null : current);
 
-  // Was im offenen Verlauf steht, gilt als gelesen.
+  // Was im offenen Verlauf steht, gilt als gelesen; der Zähler am Reiter rechnet sofort neu.
   useEffect(() => {
     if (current === "all") return;
     let changed = false;
-    for (const m of shown) {
-      if (m.direction === "from_team" && m.team_id && m.id > (seen[m.team_id] ?? 0)) {
-        seen[m.team_id] = m.id;
-        changed = true;
-      }
-    }
+    for (const m of shown) if (m.direction === "from_team" && m.team_id && markSeen(m.team_id, m.id)) changed = true;
     if (changed) rerender((n) => n + 1);
     list.current?.lastElementChild?.scrollIntoView({ block: "nearest" });
   }, [current, shown.length]);
@@ -131,9 +153,8 @@ export function Radio({
   return (
     <div class="radio">
       <div class="radio-threads">
-        <div class="field radio-select">
-          <label for="funk-verlauf">Verlauf</label>
-          <select id="funk-verlauf" value={current} onChange={(e) => setCurrent(e.currentTarget.value)}>
+        <Field label="Verlauf">
+          <Select id="funk-verlauf" value={current} onChange={(e) => setCurrent(e.currentTarget.value)}>
             <option value="inbox">Eingang (alle Meldungen von Teams)</option>
             <option value="all">An alle Teams</option>
             {teams.map((t) => (
@@ -142,78 +163,76 @@ export function Radio({
                 {unread[t.id] ? ` (${unread[t.id]} neu)` : ""}
               </option>
             ))}
-          </select>
-        </div>
+          </Select>
+        </Field>
       </div>
-      <div class="radio-main">
-        <ol class="list msgs" ref={list} aria-live="polite" aria-label="Nachrichten">
-          {shown.length === 0 ? (
-            <li class="empty">{current === "inbox" ? "Noch keine Meldungen von Teams." : "Noch keine Nachrichten."}</li>
-          ) : (
-            shown
-              .slice(-200)
-              .map((m) => (
-                <MessageBubble
-                  key={m.id}
-                  m={m}
-                  game={game}
-                  showTeam={current === "inbox" || current === "all"}
-                  onReply={canSend && current === "inbox" && m.team_id ? () => reply(m.team_id!) : undefined}
-                />
-              ))
-          )}
-        </ol>
-        {canSend && current === "inbox" && <p class="small muted composer">Zum Antworten bei einer Meldung „Antworten“ wählen oder oben ein Team oder „An alle Teams“.</p>}
-        {canSend && current !== "inbox" && (
-          <form class="composer stack tight" onSubmit={send}>
-            <div class="row">
-              <span class="label">An {target ? teamName(target) : "alle Teams"}</span>
-            </div>
-            <div class="grid-2">
-              <Field label="Art">
-                <select value={kind} onChange={(e) => setKind(e.currentTarget.value as SendKind)}>
-                  <option value="chat">Nachricht</option>
-                  <option value="hint">Hinweis</option>
-                  <option value="story">Story</option>
-                </select>
-              </Field>
-              <Field label="Absender">
-                <select value={sender} onChange={(e) => setSender(e.currentTarget.value)}>
-                  {senderOptions(game).map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            </div>
-            <div class="field">
-              <label for="funk-text" class="sr-only">
-                Text
-              </label>
-              <textarea
-                id="funk-text"
-                ref={input}
-                value={body}
-                maxLength={2000}
-                rows={3}
-                placeholder={kind === "hint" ? "Hinweis für das Team …" : "Funkspruch …"}
-                onInput={(e) => setBody(e.currentTarget.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void send(e);
-                }}
+      <div class="radio-log">
+        {shown.length === 0 ? (
+          <EmptyState icon="radio" title={current === "inbox" ? "Noch keine Meldungen von Teams" : "Noch keine Nachrichten"} >
+            {current === "inbox" ? "Schnellmeldungen der Teams erscheinen hier sofort." : canSend ? "Schreib unten die erste Nachricht." : undefined}
+          </EmptyState>
+        ) : (
+          <ol class="msgs" ref={list} aria-live="polite" aria-label="Nachrichten">
+            {shown.slice(-200).map((m) => (
+              <MessageBubble
+                key={m.id}
+                m={m}
+                game={game}
+                showTeam={current === "inbox" || current === "all"}
+                onReply={canSend && current === "inbox" && m.team_id ? () => reply(m.team_id!) : undefined}
               />
-            </div>
-            {hintBlocked && <p class="small notice">Hinweise gehen an ein bestimmtes Team. Bitte oben unter „Verlauf“ ein Team wählen.</p>}
-            <div class="row end">
-              <span class="small muted">Strg+Enter sendet</span>
-              <button type="submit" class="btn primary" disabled={busy || !body.trim() || hintBlocked}>
-                <Icon name="send" /> Senden
-              </button>
-            </div>
-          </form>
+            ))}
+          </ol>
         )}
       </div>
+      {canSend && current === "inbox" && <p class="radio-hint">Zum Antworten bei einer Meldung „Antworten“ wählen oder oben ein Team oder „An alle Teams“.</p>}
+      {canSend && current !== "inbox" && (
+        <form class="composer" onSubmit={send}>
+          <div class="composer-head">
+            <span class="t-eyebrow">An {target ? teamName(target) : "alle Teams"}</span>
+          </div>
+          <div class="grid-2">
+            <Field label="Art">
+              <Select value={kind} onChange={(e) => setKind(e.currentTarget.value as SendKind)}>
+                <option value="chat">Nachricht</option>
+                <option value="hint">Hinweis</option>
+                <option value="story">Story</option>
+              </Select>
+            </Field>
+            <Field label="Absender">
+              <Select value={sender} onChange={(e) => setSender(e.currentTarget.value)}>
+                {senderOptions(game).map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+          <label for="funk-text" class="sr-only">
+            Text
+          </label>
+          <Textarea
+            id="funk-text"
+            innerRef={input}
+            value={body}
+            maxLength={2000}
+            rows={2}
+            placeholder={kind === "hint" ? "Hinweis für das Team …" : "Funkspruch …"}
+            onInput={(e) => setBody(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void send(e);
+            }}
+          />
+          {hintBlocked && <Notice status="info">Hinweise gehen an ein bestimmtes Team. Wähle oben unter „Verlauf“ ein Team.</Notice>}
+          <div class="composer-foot">
+            <span class="small muted">Strg+Enter sendet</span>
+            <Button type="submit" variant="primary" icon="send" loading={busy} disabled={!body.trim() || hintBlocked}>
+              Senden
+            </Button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }

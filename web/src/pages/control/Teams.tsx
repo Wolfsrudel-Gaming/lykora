@@ -1,11 +1,12 @@
 /** Teamliste mit Fortschritt und Lebenszeichen, dazu die Warnungen des Assistenten. */
 
-import { formatAgo, formatBattery, formatDuration, plural } from "../../lib/format.ts";
+import type { ComponentChildren } from "preact";
+import { formatBattery, formatDuration, formatRelative, plural } from "../../lib/format.ts";
 import { remaining } from "../../lib/time.ts";
-import type { EventDto, Game, OverviewTeam, Warning } from "../../lib/types.ts";
-import { quickActions, severity, sortWarnings, URGENCY, WARNING_LABELS, type QuickAction } from "../../lib/warnings.ts";
-import { Empty, TeamDot, useNow } from "../../ui/components.tsx";
-import { Icon } from "../../ui/icons.tsx";
+import type { EventDto, Game, OverviewTeam, Warning, WarningKind } from "../../lib/types.ts";
+import { quickActions, severity, sortWarnings, URGENCY, WARNING_LABELS, type QuickAction, type Severity } from "../../lib/warnings.ts";
+import { Badge, Count, EmptyState, Menu, TeamDot, useNow, type BadgeVariant, type MenuEntry } from "../../ui/components.tsx";
+import { Icon, type IconName } from "../../ui/icons.tsx";
 
 export interface TeamUi {
   openTeam: (teamId: string) => void;
@@ -22,101 +23,173 @@ export function sortTeams(teams: OverviewTeam[]): OverviewTeam[] {
   return [...teams].sort((a, b) => b.openSos - a.openSos || worst(a) - worst(b) || a.name.localeCompare(b.name, "de"));
 }
 
+export const WARNING_ICONS: Record<WarningKind, IconName> = {
+  sos: "alert-circle",
+  in_restricted_zone: "alert-circle",
+  near_restricted_zone: "alert",
+  outside_field: "map",
+  heartbeat_overdue: "signal",
+  no_contact: "wifi-off",
+  battery_low: "battery-low",
+  review_pending: "camera",
+  stuck: "help",
+  crowded_station: "users",
+};
+
+/** Sicherheitsrot nur für Gefahr für Menschen (SOS, Sperrzone); sonst Warn, dann ruhig. */
+const SEVERITY_BADGE: Record<Severity, BadgeVariant> = { safety: "safety", high: "warn", normal: "neutral", low: "neutral" };
+
+export function WarningBadge({ kind }: { kind: WarningKind }) {
+  return (
+    <Badge variant={SEVERITY_BADGE[severity(kind)]} keepCase>
+      <Icon name={WARNING_ICONS[kind]} size={16} />
+      {WARNING_LABELS[kind]}
+    </Badge>
+  );
+}
+
 export function TeamList({
   teams,
   event,
   game,
   selected,
   onOpen,
-  compact,
 }: {
   teams: OverviewTeam[];
   event: EventDto;
   game: Game | null;
   selected: string | null;
   onOpen: (teamId: string) => void;
-  compact?: boolean;
 }) {
   const now = useNow();
   if (!teams.length) {
-    return <Empty>Noch keine Teams. Teams treten mit dem Event-Code {event.join.code} in der App bei.</Empty>;
+    return (
+      <EmptyState icon="users" title="Noch keine Teams" variant="inline">
+        Teams treten mit dem Event-Code <span class="mono">{event.join.code}</span> in der App bei.
+      </EmptyState>
+    );
   }
   return (
-    <ul class="list team-list" aria-label="Teams">
-      {sortTeams(teams).map((t) => {
-        const rest = remaining(game, event, { startedAt: t.startedAt, finishedAt: t.finishedAt, timePenalty: t.progress.timePenalty }, now);
-        const p = t.progress;
-        const sos = t.openSos > 0;
-        const kinds = [...new Set(sortWarnings(t.warnings).map((w) => w.kind))].filter((k) => k !== "sos");
-        return (
-          <li key={t.id}>
-            <button type="button" class={`team-row${sos ? " sos" : ""}${t.id === selected ? " selected" : ""}`} aria-pressed={t.id === selected} onClick={() => onOpen(t.id)}>
-              <span class="team-row-head">
-                <TeamDot color={t.color} id={t.id} />
-                <strong class="team-name">{t.name}</strong>
-                {sos && <span class="badge safety">SOS</span>}
-                {t.finishedAt && <span class="badge on">Im Ziel</span>}
-                {t.arrivedAt && <span class="badge strong">Am Sammelpunkt</span>}
-                {event.supervisorRequired && !t.supervisorPresent && <span class="badge">Betreuer fehlt</span>}
-                {p.rank !== undefined && (
-                  <span class="rank num" title="Rang">
-                    #{p.rank}
-                  </span>
-                )}
-              </span>
-              <span class="team-row-stats">
-                <span>
-                  {p.solved}/{p.stations} Stationen
-                </span>
-                {p.totalFragments > 0 && (
-                  <span>
-                    {p.fragments}/{p.totalFragments} Fragmente
-                  </span>
-                )}
-                <span>{p.points} P</span>
-                {rest !== null && !t.finishedAt && <span class={rest < 300 ? "strong" : ""}>{formatDuration(rest)} übrig</span>}
-              </span>
-              {!compact && (
-                <span class="team-row-meta small">
-                  <span title="Letzter Kontakt">
-                    <Icon name="signal" size={14} /> {formatAgo(t.lastSeenAt, now)}
-                  </span>
-                  <span title="Akku">
-                    <Icon name="battery" size={14} /> {formatBattery(t.battery)}
-                  </span>
-                  {t.supervisorPresent && <span>Betreuer dabei</span>}
-                  {p.hintsUsed > 0 && <span>{plural(p.hintsUsed, "Hinweis", "Hinweise")}</span>}
-                </span>
-              )}
-              {kinds.length > 0 && (
-                <span class="chips">
-                  {kinds.map((k) => (
-                    <span key={k} class={`chip warn-${severity(k)}`}>
-                      {WARNING_LABELS[k]}
+    <div class="team-list-wrap">
+      <ul class="list team-list" aria-label="Teams">
+        {sortTeams(teams).map((t) => {
+          const rest = remaining(game, event, { startedAt: t.startedAt, finishedAt: t.finishedAt, timePenalty: t.progress.timePenalty }, now);
+          const p = t.progress;
+          const sos = t.openSos > 0;
+          const kinds = [...new Set(sortWarnings(t.warnings).map((w) => w.kind))].filter((k) => k !== "sos");
+          const missing = event.supervisorRequired && !t.supervisorPresent;
+          const share = p.stations > 0 ? Math.round((p.solved / p.stations) * 100) : 0;
+          return (
+            <li key={t.id}>
+              <button type="button" class={`team-row${sos ? " sos" : ""}${t.id === selected ? " selected" : ""}`} aria-pressed={t.id === selected} onClick={() => onOpen(t.id)}>
+                <span class="tr-head">
+                  <TeamDot color={t.color} id={t.id} />
+                  <strong class="tr-name">{t.name}</strong>
+                  {p.rank !== undefined && (
+                    <span class="tr-rank num">
+                      <Icon name="trophy" size={16} />
+                      <span class="sr-only">Rang </span>
+                      {p.rank}
                     </span>
-                  ))}
+                  )}
                 </span>
-              )}
-            </button>
-          </li>
-        );
-      })}
-    </ul>
+                <span class="tr-progress">
+                  <span class={`progress${t.finishedAt ? " is-done" : ""}`} aria-hidden="true">
+                    <span style={{ width: `${share}%` }} />
+                  </span>
+                  <span class="progress-label">
+                    {p.solved}/{p.stations} Stationen
+                  </span>
+                </span>
+                <span class="tr-meta">
+                  <span class="tr-m">
+                    <Icon name="star" size={16} />
+                    <span class="num">{p.points}</span> Punkte
+                  </span>
+                  {p.totalFragments > 0 && (
+                    <span class="tr-m">
+                      <Icon name="key" size={16} />
+                      <span class="num">
+                        {p.fragments}/{p.totalFragments}
+                      </span>{" "}
+                      Fragmente
+                    </span>
+                  )}
+                  {rest !== null && !t.finishedAt && (
+                    <span class={`tr-m${rest < 300 ? " is-low" : ""}`}>
+                      <Icon name="clock" size={16} />
+                      <span class="num">{formatDuration(rest)}</span> übrig
+                    </span>
+                  )}
+                  <span class="tr-m">
+                    <Icon name="signal" size={16} />
+                    {formatRelative(t.lastSeenAt, now)}
+                  </span>
+                  <span class="tr-m">
+                    <Icon name={t.battery !== null && t.battery < 0.2 ? "battery-low" : "battery"} size={16} />
+                    {formatBattery(t.battery)}
+                  </span>
+                  {p.hintsUsed > 0 && <span class="tr-m">{plural(p.hintsUsed, "Hinweis", "Hinweise")}</span>}
+                </span>
+                {(sos || t.finishedAt || t.arrivedAt || missing || kinds.length > 0) && (
+                  <span class="tr-badges">
+                    {sos && (
+                      <Badge variant="safety" dot>
+                        SOS
+                      </Badge>
+                    )}
+                    {t.finishedAt && (
+                      <Badge variant="ok">
+                        <Icon name="check" size={16} />
+                        Im Ziel
+                      </Badge>
+                    )}
+                    {t.arrivedAt && (
+                      <Badge variant="info">
+                        <Icon name="flag" size={16} />
+                        Am Sammelpunkt
+                      </Badge>
+                    )}
+                    {missing && (
+                      <Badge variant="warn">
+                        <Icon name="user" size={16} />
+                        Betreuung fehlt
+                      </Badge>
+                    )}
+                    {kinds.map((k) => (
+                      <WarningBadge key={k} kind={k} />
+                    ))}
+                  </span>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
-const ACTION_LABELS: Record<QuickAction, string> = {
-  sos: "Zum SOS",
-  team: "Team öffnen",
-  message: "Nachricht",
-  hint: "Hinweis senden",
-  review: "Prüfen",
-  map: "Auf der Karte",
+const ACTION_LABELS: Record<QuickAction, { label: string; icon: IconName }> = {
+  sos: { label: "Zum SOS", icon: "alert-circle" },
+  team: { label: "Team öffnen", icon: "users" },
+  message: { label: "Nachricht senden", icon: "radio" },
+  hint: { label: "Hinweis senden", icon: "lightbulb" },
+  review: { label: "Prüfen", icon: "camera" },
+  map: { label: "Auf der Karte zeigen", icon: "pin" },
 };
 
+/** Warnungen des Assistenten: eine Zeile je Warnung, die Handlungen im Menü. */
 export function WarningList({ warnings, ui, canMessage, canReview }: { warnings: Warning[]; ui: TeamUi; canMessage: boolean; canReview: boolean }) {
   const list = sortWarnings(warnings);
-  if (!list.length) return <p class="muted small warn-empty">Keine Warnungen. Alles ruhig.</p>;
+  if (!list.length) {
+    return (
+      <p class="warn-empty">
+        <Icon name="check-circle" size={16} />
+        Keine Warnungen. Alles ruhig.
+      </p>
+    );
+  }
   const run = (w: Warning, a: QuickAction) => {
     if (a === "sos") ui.openSos();
     else if (a === "team" && w.teamId) ui.openTeam(w.teamId);
@@ -136,23 +209,59 @@ export function WarningList({ warnings, ui, canMessage, canReview }: { warnings:
   };
   return (
     <ul class="list warn-list" aria-label="Warnungen">
-      {list.map((w, i) => (
-        <li key={`${w.kind}-${w.teamId ?? ""}-${w.stationId ?? ""}-${w.zoneId ?? ""}-${i}`} class={`warn warn-${severity(w.kind)}`}>
-          <p class="warn-text">
-            <span class="warn-kind label">{WARNING_LABELS[w.kind]}</span>
-            {w.message}
-          </p>
-          <div class="row">
-            {quickActions(w)
-              .filter((a) => allowed(w, a))
-              .map((a) => (
-                <button key={a} type="button" class={`btn small${a === "sos" ? " safety" : ""}`} onClick={() => run(w, a)}>
-                  {ACTION_LABELS[a]}
-                </button>
-              ))}
-          </div>
-        </li>
-      ))}
+      {list.map((w, i) => {
+        const items: MenuEntry[] = quickActions(w)
+          .filter((a) => allowed(w, a))
+          .map((a) => ({ id: a, label: ACTION_LABELS[a].label, icon: ACTION_LABELS[a].icon, onSelect: () => run(w, a) }));
+        const sev = severity(w.kind);
+        return (
+          <li key={`${w.kind}-${w.teamId ?? ""}-${w.stationId ?? ""}-${w.zoneId ?? ""}-${i}`} class={`warn warn-${sev}`}>
+            <Icon name={WARNING_ICONS[w.kind]} size={16} class="warn-icon" />
+            <span class="warn-text" title={`${WARNING_LABELS[w.kind]}: ${w.message}`}>
+              <span class="sr-only">{WARNING_LABELS[w.kind]}: </span>
+              {w.message}
+            </span>
+            {items.length > 0 && <Menu items={items} label={`Aktionen: ${w.message}`} icon="more" size="sm" />}
+          </li>
+        );
+      })}
     </ul>
+  );
+}
+
+/** Spalte „Teams“: Teamliste zuerst, darunter die Warnungen des Assistenten. */
+export function TeamsPanel({
+  teams,
+  event,
+  game,
+  selected,
+  warnings,
+  ui,
+  canMessage,
+  canReview,
+}: {
+  teams: OverviewTeam[];
+  event: EventDto;
+  game: Game | null;
+  selected: string | null;
+  warnings: Warning[];
+  ui: TeamUi;
+  canMessage: boolean;
+  canReview: boolean;
+}) {
+  const section = (id: string, title: string, count: number | null, body: ComponentChildren) => (
+    <section class="tp-section" aria-labelledby={id}>
+      <h2 id={id} class="tp-title">
+        {title}
+        {count !== null && <Count value={count} tone={id === "assist-title" && count > 0 ? "on" : undefined} />}
+      </h2>
+      {body}
+    </section>
+  );
+  return (
+    <div class="teams-panel">
+      {section("teams-title", "Teams", teams.length, <TeamList teams={teams} event={event} game={game} selected={selected} onOpen={ui.openTeam} />)}
+      {section("assist-title", "Assistent", warnings.length, <WarningList warnings={warnings} ui={ui} canMessage={canMessage} canReview={canReview} />)}
+    </div>
   );
 }

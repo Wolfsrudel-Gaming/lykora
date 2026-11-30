@@ -10,7 +10,7 @@ import { audioMedia } from "../../lib/game.ts";
 import { audioName, parseCue, senderOptions } from "../../lib/messages.ts";
 import { api, errorText, notify } from "../../lib/session.ts";
 import type { Game, LibrarySound, Message, OverviewTeam } from "../../lib/types.ts";
-import { Field, PreviewButton, useLoad } from "../../ui/components.tsx";
+import { Button, Card, EmptyState, Field, Input, Notice, PreviewButton, Select, SkeletonRows, useLoad } from "../../ui/components.tsx";
 import { Icon } from "../../ui/icons.tsx";
 
 interface Sound {
@@ -92,20 +92,20 @@ export function SoundBoard({
     const shown = list.filter(match);
     if (!shown.length) return null;
     return (
-      <section class="stack tight" aria-label={title}>
-        <h3>{title}</h3>
+      <section class="sb-group" aria-label={title}>
+        <h3 class="sb-title">{title}</h3>
         <ul class="list sounds">
           {shown.map((s) => (
             <li key={s.audio} class="sound">
               <PreviewButton src={s.src} label={s.title} />
-              <span class="min0">
-                <strong class="wrap-anywhere">{s.title}</strong>
-                <span class="small muted mono"> {s.meta}</span>
+              <span class="sound-name">
+                <strong>{s.title}</strong>
+                <span class="sound-meta">{s.meta}</span>
               </span>
               {canSend && (
-                <button type="button" class="btn small primary" aria-describedby="cue-ziel" disabled={!!busy} onClick={() => void play(s)}>
-                  {busy === s.audio ? "Spielt ein …" : "Einspielen"}
-                </button>
+                <Button size="sm" icon="send" aria-describedby="cue-ziel" loading={busy === s.audio} disabled={!!busy} onClick={() => void play(s)}>
+                  Einspielen
+                </Button>
               )}
             </li>
           ))}
@@ -114,23 +114,25 @@ export function SoundBoard({
     );
   };
 
+  const anySounds = gameSounds.some(match) || libSounds("ambience").some(match) || libSounds("sfx").some(match);
+
   return (
-    <div class="soundboard stack">
+    <div class="soundboard">
       {canSend && (
-        <div class="card stack tight soundboard-controls">
+        <Card variant="raised" class="soundboard-controls">
           <span id="cue-ziel" class="sr-only">
             an {targetName}, Lautstärke {formatPercent(volume)}
           </span>
           <div class="cue-target">
             <Field label="Ziel">
-              <select value={target} onChange={(e) => setTarget(e.currentTarget.value)}>
+              <Select value={target} onChange={(e) => setTarget(e.currentTarget.value)}>
                 <option value="">Alle Teams</option>
                 {teams.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
             <div class="field">
               <label for="cue-volume">Lautstärke</label>
@@ -142,44 +144,54 @@ export function SoundBoard({
               </span>
             </div>
           </div>
-        </div>
+        </Card>
       )}
       {canSend && (
-        <div class="grid-2">
-          <Field label="Funkspruch dazu (optional)" hint={`${say.length}/300`}>
-            <input value={say} maxLength={300} onInput={(e) => setSay(e.currentTarget.value)} placeholder="z. B. Hört ihr das auch?" />
-          </Field>
-          <Field label="Absender">
-            <select value={sender} disabled={!say.trim()} onChange={(e) => setSender(e.currentTarget.value)}>
-              {senderOptions(game).map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </Field>
-        </div>
+        <Card variant="raised" class="soundboard-say">
+          <div class="grid-2">
+            <Field label="Funkspruch dazu (optional)" hint={`${say.length}/300`}>
+              <Input value={say} maxLength={300} onInput={(e) => setSay(e.currentTarget.value)} placeholder="z. B. Hört ihr das auch?" />
+            </Field>
+            <Field label="Absender">
+              <Select value={sender} disabled={!say.trim()} onChange={(e) => setSender(e.currentTarget.value)}>
+                {senderOptions(game).map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+        </Card>
       )}
       <Field label="Suchen">
-        <input type="search" value={filter} onInput={(e) => setFilter(e.currentTarget.value)} placeholder="Eule, Wind, Funk …" />
+        <Input type="search" value={filter} onInput={(e) => setFilter(e.currentTarget.value)} placeholder="Eule, Wind, Funk …" prefix={<Icon name="search" size={16} />} />
       </Field>
-      {!game && <p class="small muted">Die Klänge des Spiels sieht nur, wer Prüfrechte hat. Die Bibliothek steht allen offen.</p>}
+      {!game && <Notice status="info">Die Klänge des Spiels sieht nur, wer Prüfrechte hat. Die Bibliothek steht allen offen.</Notice>}
+      {library.loading && !library.data && <SkeletonRows rows={3} label="Klänge laden …" />}
       {group("Klänge im Spiel", gameSounds)}
-      {library.error ? <p class="notice small">Bibliothek nicht erreichbar: {errorText(library.error)}</p> : null}
+      {library.error ? <Notice status="warn">Die Bibliothek ist nicht erreichbar: {errorText(library.error)}</Notice> : null}
       {group("Bibliothek: Atmosphäre", libSounds("ambience"))}
       {group("Bibliothek: Geräusche", libSounds("sfx"))}
-      <section class="stack tight" aria-labelledby="cues-recent">
-        <h3 id="cues-recent">Zuletzt eingespielt</h3>
+      {!library.loading && !anySounds && (
+        <EmptyState icon="sound" title={filter.trim() ? "Kein Klang gefunden" : "Keine Klänge vorhanden"} variant="inline">
+          {filter.trim() ? "Versuche einen anderen Suchbegriff." : undefined}
+        </EmptyState>
+      )}
+      <section class="sb-group" aria-labelledby="cues-recent">
+        <h3 id="cues-recent" class="sb-title">
+          Zuletzt eingespielt
+        </h3>
         {recent.length === 0 ? (
-          <p class="small muted">Noch nichts eingespielt.</p>
+          <p class="sb-empty">Noch nichts eingespielt.</p>
         ) : (
           <ul class="list">
             {recent.map((m) => {
               const cue = parseCue(m.body);
               return (
-                <li key={m.id} class="list-item small">
+                <li key={m.id} class="list-item recent-cue">
                   <span class="num muted">{formatClock(m.created_at)}</span>
-                  <Icon name="sound" size={14} />
+                  <Icon name="sound" size={16} />
                   <span class="grow">
                     <strong>{cue ? audioName(cue.audio) : "?"}</strong> {m.team_id ? `an ${m.team_name ?? "Team"}` : "an alle"} · {formatPercent(cue?.volume ?? 0.8)}
                     {cue?.text ? ` · „${cue.text}“` : ""}

@@ -4,6 +4,7 @@
   position: relative;
   height: 100%;
   min-height: 320px;
+  isolation: isolate;
 }
 
 .map {
@@ -100,7 +101,7 @@
   display: block;
 }
 
-/* Teams */
+/* Teams (nur Leitstand): Teamfarbe aus den Tokens, Ring in Flächenfarbe, Name auf Karte mit Rand */
 .mk-team {
   position: relative;
 }
@@ -109,8 +110,10 @@
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 3px solid #0b0c0e;
-  box-shadow: 0 0 0 2px #fff;
+  border: 3px solid var(--surface);
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    0 1px 4px var(--shade);
 }
 
 .mk-team .mk-label,
@@ -121,10 +124,11 @@
   transform: translateY(-50%);
   white-space: nowrap;
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: var(--surface);
   color: var(--text);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 1px 4px var(--shade);
   font: 600 12px/1.3 var(--font-ui);
   pointer-events: none;
 }
@@ -137,22 +141,23 @@
 
 .mk-team.selected .mk-dot {
   box-shadow:
-    0 0 0 2px #fff,
-    0 0 0 6px var(--accent);
+    0 0 0 2px var(--surface),
+    0 0 0 5px var(--accent-graphic);
 }
 
 .mk-team.selected .mk-label {
-  border-color: var(--accent);
+  border-color: var(--accent-line);
 }
 
 .mk-team.stale .mk-dot {
   opacity: 0.55;
+  border-style: dashed;
 }
 
 .mk-team.sos .mk-dot {
   box-shadow:
-    0 0 0 2px #fff,
-    0 0 0 6px var(--safety);
+    0 0 0 2px var(--surface),
+    0 0 0 5px var(--safety);
 }
 
 .mk-team.sos .mk-dot::after {
@@ -176,10 +181,10 @@
   place-items: center;
   width: 44px;
   height: 24px;
-  border: 2px solid #fff;
-  border-radius: 4px;
+  border: 2px solid var(--on-safety);
+  border-radius: var(--radius-xs);
   background: var(--safety);
-  color: #fff;
+  color: var(--on-safety);
   font: 700 12px/1 var(--font-mono);
   letter-spacing: 0.08em;
 }
@@ -189,6 +194,27 @@
   left: 0;
   top: 34px;
   transform: none;
+}
+
+/* Stationen und Sperrzonen der Lagekarte (Baukasten-Karten behalten ihre Darstellung) */
+.map--live .mk-station {
+  box-shadow: 0 1px 4px var(--shade);
+}
+
+.map--live .mk-station svg {
+  width: 16px;
+  height: 16px;
+}
+
+.map--live .lf-zone-live {
+  fill: url(#lyk-hatch);
+  fill-opacity: 1;
+  stroke: var(--safety);
+  stroke-width: 3;
+}
+
+.map--live .lf-accuracy {
+  stroke-width: 1;
 }
 
 @keyframes sos-ring {
@@ -207,4 +233,124 @@
     animation: none;
     opacity: 1;
   }
+}
+
+/* Legende der Lagekarte */
+.map-legend {
+  position: absolute;
+  left: var(--space-2);
+  bottom: var(--space-6);
+  z-index: 2;
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+  max-width: calc(100% - var(--space-4));
+}
+
+.lg-list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  list-style: none;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: 0 2px 8px var(--shade);
+  font: var(--type-caption);
+  color: var(--text);
+}
+
+.lg-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.lg-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-sm);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: var(--type-label);
+  box-shadow: 0 1px 4px var(--shade);
+  cursor: pointer;
+}
+
+.lg-toggle:hover {
+  background: var(--raised);
+}
+
+.lg-toggle:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
+.lg-sw {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.lg-team {
+  width: 14px;
+  height: 14px;
+  margin: 3px;
+  border-radius: 50%;
+  border: 3px solid var(--surface);
+  background: var(--team-blue);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+
+.lg-sos {
+  width: 34px;
+  height: 18px;
+  border-radius: var(--radius-xs);
+  background: var(--safety);
+  color: var(--on-safety);
+  font: 700 10px/1 var(--font-mono);
+  letter-spacing: 0.06em;
+}
+
+.lg-station {
+  border: 2px solid var(--accent-graphic);
+  border-radius: 6px;
+  background: var(--surface);
+  font: 700 11px/1 var(--font-mono);
+}
+
+.lg-final {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--text);
+}
+
+.lg-final svg {
+  width: 12px;
+  height: 12px;
+}
+
+.lg-assembly,
+.lg-rescue {
+  border-radius: 3px;
+  background: var(--rescue);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+.lg-zone {
+  border: 2px solid var(--safety);
+  background: repeating-linear-gradient(-45deg, var(--safety) 0 2px, transparent 2px 6px);
+}
+
+.lg-boundary {
+  height: 0;
+  border-top: 2px dashed var(--accent-graphic);
+  align-self: center;
 }

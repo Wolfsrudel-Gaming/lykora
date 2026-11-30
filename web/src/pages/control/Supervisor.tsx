@@ -1,26 +1,26 @@
 /**
  * Betreuer-Ansicht fürs Handy: Teams, SOS, Funk, Prüfungen und Karte, ohne Eingriffe.
- * Knöpfe erscheinen nur mit dem passenden Recht (wie im Server, lib/roles.ts).
+ * Große Ziele, untere Reiterleiste. Knöpfe erscheinen nur mit dem passenden Recht (wie im Server, lib/roles.ts).
  */
 
 import "./control.css";
 import { useState } from "preact/hooks";
 import type { TeamPatch } from "../../lib/api.ts";
-import { formatAgo, formatBattery, formatDuration } from "../../lib/format.ts";
+import { formatBattery, formatDuration, formatRelative } from "../../lib/format.ts";
 import { can } from "../../lib/roles.ts";
 import { href, setQuery, useLocation } from "../../lib/router.ts";
 import { api, errorText, notify } from "../../lib/session.ts";
 import { remaining } from "../../lib/time.ts";
 import type { OverviewTeam } from "../../lib/types.ts";
-import { WARNING_LABELS, severity, sortWarnings } from "../../lib/warnings.ts";
-import { Empty, ErrorNotice, Link, Loading, StatusBadge, Tabs, TeamDot, useNow, useTitle, type TabDef } from "../../ui/components.tsx";
+import { severity, sortWarnings } from "../../lib/warnings.ts";
+import { Badge, Button, ButtonLink, EmptyState, ErrorState, Skeleton, StatusBadge, Tabs, TeamDot, useNow, useTitle, type TabDef } from "../../ui/components.tsx";
 import { Icon } from "../../ui/icons.tsx";
 import { MapView } from "./Control.tsx";
 import { Connection, EventClock } from "./Header.tsx";
-import { Radio, unreadTotal, type SendKind, type Thread } from "./Radio.tsx";
+import { Radio, useUnread, type SendKind, type Thread } from "./Radio.tsx";
 import { pendingReviews, Reviews } from "./Reviews.tsx";
 import { RecallBanner, SosPanel } from "./Safety.tsx";
-import { sortTeams } from "./Teams.tsx";
+import { sortTeams, WARNING_ICONS } from "./Teams.tsx";
 import { isFatal, useControl } from "./useControl.ts";
 
 type Tab = "teams" | "funk" | "pruefungen" | "karte";
@@ -31,14 +31,23 @@ export function SupervisorPage({ eventId }: { eventId: string }) {
   const loc = useLocation();
   const [radioPreset, setRadioPreset] = useState<{ thread: Thread; kind: SendKind; key: number } | null>(null);
   const [focus, setFocus] = useState<{ lat: number; lon: number; key: number } | null>(null);
+  const unread = useUnread(state.messages);
   // Offene SOS stehen vorne im Titel, damit sie auch im Hintergrund-Tab auffallen.
   const openSos = state.sos.filter((s) => !s.resolved_at).length;
-  useTitle(`${openSos ? `SOS (${openSos}) · ` : ""}${state.event ? `Betreuer ${state.event.name}` : "Betreuer"}`);
+  useTitle(`${openSos ? `SOS (${openSos}) · ` : ""}${state.event ? `Betreuung ${state.event.name}` : "Betreuung"}`);
 
   if (!state.event) {
     return (
-      <div class="page">
-        {state.error ? <ErrorNotice error={state.error} retry={isFatal(state.error) ? undefined : () => void control.reload()} /> : <Loading text="Lade Event …" />}
+      <div class="supervisor">
+        {state.error ? (
+          <ErrorState title="Event nicht geladen" error={state.error} retry={isFatal(state.error) ? undefined : () => void control.reload()} />
+        ) : (
+          <div class="stack" aria-busy="true" aria-label="Lade Event …">
+            <Skeleton shape="title" width="60%" />
+            <Skeleton shape="block" height="96px" />
+            <Skeleton shape="block" height="96px" />
+          </div>
+        )}
       </div>
     );
   }
@@ -56,44 +65,53 @@ export function SupervisorPage({ eventId }: { eventId: string }) {
   };
 
   const tabs: TabDef<Tab>[] = [
-    { id: "teams", label: "Teams", count: state.teams.length },
-    { id: "funk", label: "Funk", count: unreadTotal(state.messages), countClass: "on" },
-    { id: "pruefungen", label: "Prüfungen", count: pendingReviews(state.teams).length, countClass: "on" },
-    ...(can(role, "event.positions") ? [{ id: "karte" as const, label: "Karte" }] : []),
+    { id: "teams", label: "Teams", icon: "users", count: state.teams.length },
+    { id: "funk", label: "Funk", icon: "radio", count: unread, countClass: "on" },
+    { id: "pruefungen", label: "Prüfungen", icon: "camera", count: pendingReviews(state.teams).length, countClass: "on" },
+    ...(can(role, "event.positions") ? [{ id: "karte" as const, label: "Karte", icon: "map" as const }] : []),
   ];
 
   return (
     <div class="supervisor">
       <header class="sv-head">
-        <div class="row between">
-          <h1 class="min0 wrap-anywhere">{event.name}</h1>
+        <div class="sv-title">
+          <h1 title={event.name}>{event.name}</h1>
           <StatusBadge status={event.status} />
         </div>
-        <div class="row">
+        <div class="sv-sub">
           <EventClock event={event} game={state.game} />
           <Connection live={state.live} />
-          {/* Betreuer mit Tablet wollen manchmal die große Karte; die volle Ansicht zeigt ihnen trotzdem nur, was sie dürfen. */}
-          <Link to={href("control", { eventId }, { voll: "1" })} class="btn small">
+          {/* Betreuung mit Tablet will manchmal die große Karte; die volle Ansicht zeigt trotzdem nur, was sie darf. */}
+          <ButtonLink to={href("control", { eventId }, { voll: "1" })} size="sm" variant="ghost" icon="external-link">
             {role === "supervisor" ? "Volle Ansicht" : "Leitstand"}
-          </Link>
+          </ButtonLink>
         </div>
       </header>
-      {state.error && !isFatal(state.error) ? <ErrorNotice error={state.error} retry={() => void control.reload()} /> : null}
+      {state.error && !isFatal(state.error) ? <ErrorState title="Verbindung gestört" error={state.error} retry={() => void control.reload()} /> : null}
       <div class="control-safety">
-        <SosPanel sos={state.sos} teams={state.teams} role={role} eventId={eventId} onChanged={() => void control.reloadSos()} onFocus={can(role, "event.positions") ? focusOn : undefined} />
+        <SosPanel large sos={state.sos} teams={state.teams} role={role} eventId={eventId} onChanged={() => void control.reloadSos()} onFocus={can(role, "event.positions") ? focusOn : undefined} />
         <RecallBanner event={event} game={state.game} teams={state.teams} />
       </div>
-      <Tabs tabs={tabs} value={tab} onChange={setTab} label="Betreuer-Ansicht" />
+      <div class="sv-tabbar">
+        <Tabs tabs={tabs} value={tab} onChange={setTab} label="Betreuer-Ansicht" />
+      </div>
       <div class="sv-body" role="tabpanel" aria-labelledby={`tab-${tab}`}>
         {tab === "teams" &&
-          (state.teams.length ? (
+          (!state.loaded ? (
+            <div class="stack" aria-busy="true">
+              <Skeleton shape="block" height="140px" />
+              <Skeleton shape="block" height="140px" />
+            </div>
+          ) : state.teams.length ? (
             <ul class="list sv-teams">
               {sortTeams(state.teams).map((t) => (
                 <SupervisorTeam key={t.id} team={t} eventId={eventId} control={control} onMessage={() => openRadio(t.id)} onFocus={focusOn} />
               ))}
             </ul>
           ) : (
-            <Empty>Noch keine Teams. Code für die App: {event.join.code}</Empty>
+            <EmptyState icon="users" title="Noch keine Teams">
+              Teams treten mit dem Code <span class="mono">{event.join.code}</span> in der App bei.
+            </EmptyState>
           ))}
         {tab === "funk" && (
           <Radio
@@ -166,53 +184,87 @@ function SupervisorTeam({
     }
   };
 
+  const warns = sortWarnings(team.warnings);
+  const share = p.stations > 0 ? Math.round((p.solved / p.stations) * 100) : 0;
   return (
     <li class={`sv-team${team.openSos ? " sos" : ""}`}>
       <button type="button" class="sv-team-head" aria-expanded={open} onClick={() => void toggle()}>
         <TeamDot color={team.color} id={team.id} />
-        <strong class="min0 wrap-anywhere">{team.name}</strong>
-        {team.openSos > 0 && <span class="badge safety">SOS</span>}
-        {team.arrivedAt && <span class="badge strong">Am Sammelpunkt</span>}
+        <strong class="sv-name">{team.name}</strong>
+        {team.openSos > 0 && (
+          <Badge variant="safety" dot>
+            SOS
+          </Badge>
+        )}
+        {team.arrivedAt && (
+          <Badge variant="info">
+            <Icon name="flag" size={16} />
+            Am Sammelpunkt
+          </Badge>
+        )}
         <span class="spacer" />
-        <span class="num small">
-          {p.solved}/{p.stations}
-        </span>
+        <Icon name={open ? "chevron-up" : "chevron-down"} size={20} />
       </button>
-      <div class="sv-team-meta small">
-        <span>Kontakt {formatAgo(team.lastSeenAt, now)}</span>
-        <span>Akku {formatBattery(team.battery)}</span>
-        {rest !== null && !team.finishedAt && <span class="num">{formatDuration(rest)} übrig</span>}
-        {event.supervisorRequired && !team.supervisorPresent && <span class="strong">Betreuer fehlt</span>}
+      <div class="sv-prog">
+        <span class={`progress${team.finishedAt ? " is-done" : ""}`} aria-hidden="true">
+          <span style={{ width: `${share}%` }} />
+        </span>
+        <span class="progress-label">
+          {p.solved}/{p.stations} Stationen
+        </span>
       </div>
-      {team.warnings.length > 0 && (
-        <ul class="list">
-          {sortWarnings(team.warnings).map((w, i) => (
-            <li key={i} class={`warn warn-${severity(w.kind)} small`}>
-              <span class="warn-kind label">{WARNING_LABELS[w.kind]}</span> {w.message}
+      <div class="sv-team-meta">
+        <span class="sv-m">
+          <Icon name="signal" size={16} />
+          Kontakt {formatRelative(team.lastSeenAt, now)}
+        </span>
+        <span class="sv-m">
+          <Icon name={team.battery !== null && team.battery < 0.2 ? "battery-low" : "battery"} size={16} />
+          Akku {formatBattery(team.battery)}
+        </span>
+        {rest !== null && !team.finishedAt && (
+          <span class="sv-m">
+            <Icon name="clock" size={16} />
+            <span class="num">{formatDuration(rest)}</span> übrig
+          </span>
+        )}
+        {event.supervisorRequired && !team.supervisorPresent && (
+          <Badge variant="warn">
+            <Icon name="user" size={16} />
+            Betreuung fehlt
+          </Badge>
+        )}
+      </div>
+      {warns.length > 0 && (
+        <ul class="list sv-warns">
+          {warns.map((w, i) => (
+            <li key={i} class={`warn warn-${severity(w.kind)}`}>
+              <Icon name={WARNING_ICONS[w.kind]} size={16} class="warn-icon" />
+              <span class="warn-text sv-warn-text">{w.message}</span>
             </li>
           ))}
         </ul>
       )}
       <div class="sv-actions">
         {can(role, "event.message") && (
-          <button type="button" class="btn" onClick={onMessage}>
-            <Icon name="radio" /> Nachricht
-          </button>
+          <Button size="lg" icon="radio" onClick={onMessage}>
+            Nachricht
+          </Button>
         )}
         {can(role, "event.review") && !team.supervisorPresent && (
-          <button type="button" class="btn primary" disabled={busy} onClick={() => void patchTeam({ supervisorPresent: true }, `Betreuer für ${team.name} bestätigt`)}>
-            <Icon name="check" /> Betreuer bestätigen
-          </button>
+          <Button size="lg" variant="primary" icon="check" disabled={busy} onClick={() => void patchTeam({ supervisorPresent: true }, `Betreuer für ${team.name} bestätigt`)}>
+            Betreuer bestätigen
+          </Button>
         )}
         {can(role, "event.review") && !team.arrivedAt && (
-          <button type="button" class="btn" disabled={busy} onClick={() => void patchTeam({ arrived: true }, `${team.name} am Sammelpunkt`)}>
-            <Icon name="flag" /> Angekommen
-          </button>
+          <Button size="lg" icon="flag" disabled={busy} onClick={() => void patchTeam({ arrived: true }, `${team.name} am Sammelpunkt`)}>
+            Angekommen
+          </Button>
         )}
         {team.position && can(role, "event.positions") && (
-          <button type="button" class="btn" onClick={() => onFocus(team.position!.lat, team.position!.lon)}>
-            <Icon name="pin" /> Karte
-          </button>
+          <Button size="lg" icon="pin" onClick={() => onFocus(team.position!.lat, team.position!.lon)}>
+            Karte
+          </Button>
         )}
       </div>
       {open && (
@@ -239,8 +291,9 @@ function SupervisorTeam({
               <dt>Notfall</dt>
               <dd>
                 {phone ? (
-                  <a class="btn small" href={`tel:${phone.replace(/[^+\d]/g, "")}`}>
-                    <Icon name="phone" /> {phone}
+                  <a class="btn btn--secondary" href={`tel:${phone.replace(/[^+\d]/g, "")}`}>
+                    <Icon name="phone" size={20} />
+                    <span class="num">{phone}</span>
                   </a>
                 ) : (
                   "nicht angegeben"

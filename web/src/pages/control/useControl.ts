@@ -24,6 +24,8 @@ export interface ControlState {
   log: LogEntry[];
   live: LiveState;
   error: unknown;
+  /** Die erste Ladung ist durch (mit oder ohne Fehler); davor zeigen die Ansichten Platzhalter. */
+  loaded: boolean;
   /** Zählt bei jeder Änderung an Teams hoch; Team-Detail und Rangliste laden dann nach. */
   teamTick: number;
   /** Zählt bei neuen Uploads hoch; Prüfungen laden dann Fotos nach. */
@@ -58,6 +60,7 @@ export function useControl(eventId: string) {
     log: [],
     live: "connecting",
     error: null,
+    loaded: false,
     teamTick: 0,
     uploadTick: 0,
   });
@@ -110,8 +113,9 @@ export function useControl(eventId: string) {
         // Das Spiel mit Lösungen gibt der Server nur an Rollen mit Prüfrecht.
         !ref.current.game && can(role, "event.review") ? api.eventGame(eventId).then((game) => patch({ game })) : Promise.resolve(),
       ]);
+      patch({ loaded: true });
     } catch (err) {
-      patch({ error: err });
+      patch({ error: err, loaded: true });
     }
   };
 

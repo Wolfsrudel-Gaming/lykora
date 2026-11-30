@@ -5,7 +5,7 @@ import { latestUpload } from "../../lib/api.ts";
 import { lang, stationName, taskSummary } from "../../lib/game.ts";
 import { api, errorText, notify } from "../../lib/session.ts";
 import type { Game, OverviewTeam } from "../../lib/types.ts";
-import { Empty, Loading, TeamDot } from "../../ui/components.tsx";
+import { Badge, Button, Card, EmptyState, Notice, Skeleton, TeamDot } from "../../ui/components.tsx";
 import { Icon } from "../../ui/icons.tsx";
 
 export interface PendingReview {
@@ -34,10 +34,15 @@ export function Reviews({
   onDone: () => void;
 }) {
   const list = pendingReviews(teams);
-  if (!canReview) return <p class="notice">Prüfen dürfen Spielleitung und Betreuer.</p>;
-  if (!list.length) return <Empty>Keine offenen Prüfungen.</Empty>;
+  if (!canReview) return <Notice status="info">Prüfen dürfen Spielleitung und Betreuung.</Notice>;
+  if (!list.length)
+    return (
+      <EmptyState icon="check-circle" title="Keine offenen Prüfungen">
+        Fotos und Antworten, die von Hand geprüft werden müssen, erscheinen hier.
+      </EmptyState>
+    );
   return (
-    <div class="stack reviews">
+    <div class="reviews">
       {list.map((r) => {
         const team = teams.find((t) => t.id === r.teamId)!;
         return <ReviewCard key={`${r.teamId}-${r.stationId}`} eventId={eventId} game={game} team={team} stationId={r.stationId} uploadTick={uploadTick} onDone={onDone} />;
@@ -117,37 +122,40 @@ function ReviewCard({
   const task = station?.task ? taskSummary(station.task, lang(game)) : null;
 
   return (
-    <article class="card review stack tight" aria-label={`Prüfung ${team.name}, ${stationName(game, stationId)}`}>
-      <header class="row">
+    <Card as="article" class="review" aria-label={`Prüfung ${team.name}, ${stationName(game, stationId)}`}>
+      <header class="review-head">
         <TeamDot color={team.color} id={team.id} />
-        <strong>{team.name}</strong>
-        <span class="muted">· {stationName(game, stationId)}</span>
+        <strong class="review-team">{team.name}</strong>
+        <Badge variant="warn" keepCase>
+          <Icon name="clipboard" size={16} />
+          {stationName(game, stationId)}
+        </Badge>
       </header>
       {task && (
-        <p class="small">
+        <p class="review-task">
           <span class="muted">{task.kind}:</span> {task.question}
         </p>
       )}
       <div class="review-media">
-        {state === "loading" && <Loading text="Lade Foto …" />}
+        {state === "loading" && <Skeleton shape="block" height="180px" />}
         {state === "missing" && (
-          <p class="small muted">
-            <Icon name="camera" size={14} /> Datei noch nicht angekommen. Sie erscheint, sobald das Handy des Teams wieder Netz hat.
-          </p>
+          <Notice status="info">
+            <Icon name="camera" size={16} /> Die Datei ist noch nicht angekommen. Sie erscheint, sobald das Handy des Teams wieder Netz hat.
+          </Notice>
         )}
         {answer !== null && <p class="review-answer">„{answer}“</p>}
-        {state === "error" && <p class="small notice">Foto konnte nicht geladen werden.</p>}
+        {state === "error" && <Notice status="danger">Das Foto konnte nicht geladen werden.</Notice>}
         {state === "ready" && media && <ReviewMedia url={media.url} type={media.type} label={`${team.name} zu ${stationName(game, stationId)}`} />}
       </div>
-      <div class="row">
-        <button type="button" class="btn primary" disabled={busy} onClick={() => void decide(true)}>
-          <Icon name="check" /> Freigeben
-        </button>
-        <button type="button" class="btn" disabled={busy} onClick={() => void decide(false)}>
-          <Icon name="x" /> Ablehnen
-        </button>
+      <div class="review-actions">
+        <Button variant="primary" icon="check" disabled={busy} onClick={() => void decide(true)}>
+          Freigeben
+        </Button>
+        <Button icon="x" disabled={busy} onClick={() => void decide(false)}>
+          Ablehnen
+        </Button>
       </div>
-    </article>
+    </Card>
   );
 }
 
