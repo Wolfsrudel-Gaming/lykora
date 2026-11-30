@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   formatAgo,
+  formatRelative,
+  formatWhen,
   formatBattery,
   formatBytes,
   formatClock,
@@ -103,5 +105,25 @@ describe("Formatierung", () => {
   it("macht Kürzel für Organisationen", () => {
     expect(slugify("Jugendfeuerwehr Hennef")).toBe("jugendfeuerwehr-hennef");
     expect(slugify("Pfadfinder Süd")).toBe("pfadfinder-sued");
+  });
+});
+
+describe("Datumshelfer", () => {
+  const now = new Date(2026, 10, 30, 12, 0).getTime();
+  it("formatWhen: Wochentag, Tag, Monat, Uhrzeit", () => {
+    expect(formatWhen(new Date(2026, 10, 14, 19, 30), now)).toBe("Sa, 14. Nov., 19:30");
+    expect(formatWhen(new Date(2027, 0, 3, 8, 5), now)).toBe("So, 3. Jan. 2027, 08:05");
+    expect(formatWhen(new Date(2026, 2, 1, 0, 0), now)).toBe("So, 1. März, 00:00");
+    expect(formatWhen(null)).toBe("–");
+    expect(formatWhen("kaputt")).toBe("–");
+  });
+  it("formatRelative: vor/in mit Punkt", () => {
+    expect(formatRelative(now - 10_000, now)).toBe("gerade eben");
+    expect(formatRelative(now - 5 * 60_000, now)).toBe("vor 5 Min.");
+    expect(formatRelative(now - 2 * 3_600_000, now)).toBe("vor 2 Std.");
+    expect(formatRelative(now - 48 * 3_600_000, now)).toBe("vor 2 Tagen");
+    expect(formatRelative(now - 40 * 3_600_000, now)).toBe("vor 1 Tag");
+    expect(formatRelative(now + 5 * 60_000, now)).toBe("in 5 Min.");
+    expect(formatRelative(undefined, now)).toBe("nie");
   });
 });

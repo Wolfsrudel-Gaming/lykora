@@ -1,11 +1,10 @@
 import { useState } from "preact/hooks";
-import { formatDateTime, fromLocalInput, text, toLocalInput } from "../lib/format.ts";
+import { formatWhen, fromLocalInput, text, toLocalInput } from "../lib/format.ts";
 import { can } from "../lib/roles.ts";
 import { href, navigate } from "../lib/router.ts";
 import { api, errorText, notify, roleIn } from "../lib/session.ts";
 import type { EventDto } from "../lib/types.ts";
-import { Dialog, ErrorNotice, Field, Link, Loading, StatusBadge, confirm, useLoad, useTitle } from "../ui/components.tsx";
-import { Icon } from "../ui/icons.tsx";
+import { Button, ButtonLink, Card, Dialog, ErrorState, Field, IconButton, Input, Link, Menu, Notice, PageHeader, PrintHeader, SectionHeader, SkeletonCard, StatusBadge, confirm, useLoad, useTitle, type MenuEntry } from "../ui/components.tsx";
 import { QrCode } from "../ui/qr.tsx";
 import { RETENTION_HINT } from "./EventNew.tsx";
 
@@ -20,15 +19,40 @@ export async function copy(value: string, what: string): Promise<void> {
   }
 }
 
+/** Teilen über das Betriebssystem, wo es das gibt; sonst bleibt nur das Kopieren. */
+async function share(event: EventDto): Promise<void> {
+  try {
+    await navigator.share({ title: event.name, text: `Mitspielen bei „${event.name}“ mit dem Code ${event.join.code}`, url: event.join.url });
+  } catch {
+    // Abgebrochen: nichts zu tun.
+  }
+}
+
 export function EventPage({ eventId }: { eventId: string }) {
   const { data: event, error, loading, reload, setData } = useLoad(() => api.event(eventId), [eventId]);
   const [editing, setEditing] = useState(false);
   useTitle(event?.name ?? "Event");
-  if (loading && !event) return <div class="page"><Loading /></div>;
-  if (!event) return <div class="page"><ErrorNotice error={error} retry={reload} /></div>;
+  if (loading && !event) {
+    return (
+      <div class="page stack stack--6">
+        <PageHeader breadcrumb={[{ label: "Events", to: href("events") }, { label: "Event" }]} title="Event lädt …" />
+        <SkeletonCard lines={4} />
+      </div>
+    );
+  }
+  if (!event) {
+    return (
+      <div class="page stack stack--6">
+        <PageHeader breadcrumb={[{ label: "Events", to: href("events") }, { label: "Event" }]} title="Event" />
+        <ErrorState error={error} retry={reload} />
+      </div>
+    );
+  }
   const role = roleIn(event.orgId);
   const manage = can(role, "event.manage");
+  const supervisor = role === "supervisor";
   const active = ACTIVE.includes(event.status);
+  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
 
   const remove = async () => {
     const answer = await confirm({
@@ -46,104 +70,125 @@ export function EventPage({ eventId }: { eventId: string }) {
     }
   };
 
-  return (
-    <div class="page stack loose">
-      <div>
-        <nav class="crumbs no-print" aria-label="Pfad">
-          <Link to={href("events")}>Events</Link>
-        </nav>
-        <div class="page-head">
-          <h1>{event.name}</h1>
-          <StatusBadge status={event.status} />
-        </div>
-        <div class="row no-print">
-          <Link to={href(role === "supervisor" ? "supervisor" : "control", { eventId })} class={`btn${active || event.status === "draft" ? " primary" : ""}`}>
-            {event.status === "ended" ? "Auswertung" : role === "supervisor" ? "Betreuer-Ansicht" : "Leitstand öffnen"}
-          </Link>
-          {role !== "supervisor" && (
-            <Link to={href("supervisor", { eventId })} class="btn">
-              Betreuer-Ansicht
-            </Link>
-          )}
-          <span class="spacer" />
-          <button type="button" class="btn" onClick={() => window.print()}>
-            <Icon name="print" /> Aushang drucken
-          </button>
-          {manage && (
-            <button type="button" class="btn" onClick={() => setEditing(true)}>
-              <Icon name="edit" /> Bearbeiten
-            </button>
-          )}
-          {manage && !active && (
-            <button type="button" class="btn" onClick={remove}>
-              <Icon name="trash" /> Löschen
-            </button>
-          )}
-        </div>
-        {manage && active && <p class="small muted no-print">Laufende Events lassen sich erst nach dem Beenden löschen.</p>}
-      </div>
+  const more: MenuEntry[] = [
+    ...(!supervisor ? [{ id: "supervisor", label: "Betreuer-Ansicht", icon: "users", onSelect: () => navigate(href("supervisor", { eventId })) } as MenuEntry] : []),
+    { id: "print", label: "Aushang drucken", icon: "print", onSelect: () => window.print() },
+    ...(manage
+      ? ([
+          { type: "separator" },
+          { id: "delete", label: active ? "Löschen (erst nach dem Ende)" : "Löschen", icon: "trash", danger: true, disabled: active, onSelect: () => void remove() },
+        ] as MenuEntry[])
+      : []),
+  ];
 
-      <section class="card stack" aria-labelledby="einstieg">
-        <h2 id="einstieg">Einstieg für Teams</h2>
-        <div class="grid-2" style={{ alignItems: "start" }}>
-          <div class="stack">
-            <div class="stack tight">
-              <span class="label">Event-Code</span>
-              <span class="join-code">{event.join.code}</span>
+  const open = (
+    <ButtonLink to={href(supervisor ? "supervisor" : "control", { eventId })} variant="primary" icon={event.status === "ended" ? "trophy" : "play"}>
+      {event.status === "ended" ? "Auswertung" : supervisor ? "Betreuer-Ansicht" : "Leitstand öffnen"}
+    </ButtonLink>
+  );
+
+  return (
+    <div class="page stack stack--6 event-page">
+      <PrintHeader title={event.name} subtitle="Einstieg für Teams" />
+      <PageHeader
+        breadcrumb={[{ label: "Events", to: href("events") }, { label: event.name }]}
+        title={event.name}
+        status={<StatusBadge status={event.status} />}
+        description={
+          <>
+            {can(role, "game.read") ? <Link to={href("game", { gameId: event.gameId })}>{text(event.gameTitle)}</Link> : text(event.gameTitle)} ·{" "}
+            {event.gameVersion === null ? "Probestand" : `Version ${event.gameVersion}`}
+            {event.scheduledAt && <> · {formatWhen(event.scheduledAt)}</>}
+          </>
+        }
+        actions={
+          <div class="event-actions no-print">
+            <Menu items={more} label="Weitere Aktionen" variant="secondary" />
+            {manage && (
+              <Button variant="secondary" icon="edit" onClick={() => setEditing(true)}>
+                Bearbeiten
+              </Button>
+            )}
+            {open}
+          </div>
+        }
+      />
+
+      <div class="grid-12">
+        <Card class="col-8" aria-labelledby="einstieg">
+          <div class="stack stack--6">
+            <SectionHeader id="einstieg" title="Einstieg für Teams" description="Code, Link und QR bringen ein Team in dieses Event." />
+            <div class="event-code">
+              <div class="stack stack--1">
+                <span class="eyebrow">Event-Code</span>
+                <span class="join-code">{event.join.code}</span>
+              </div>
+              <IconButton class="no-print" label="Code kopieren" icon="copy" variant="secondary" onClick={() => void copy(event.join.code, "Code")} />
             </div>
-            <div class="stack tight">
-              <span class="label">Link für Teams</span>
-              <div class="row nowrap">
-                <a href={event.join.url} class="wrap-anywhere">
+            <div class="stack stack--2">
+              <span class="eyebrow">Link für Teams</span>
+              <div class="event-link">
+                <a href={event.join.url} class="event-link__url">
                   {event.join.url}
                 </a>
-                <button type="button" class="btn small no-print" aria-label="Link kopieren" onClick={() => void copy(event.join.url, "Link")}>
-                  <Icon name="link" />
-                </button>
+                <span class="event-link__actions no-print">
+                  <IconButton label="Link kopieren" icon="link" variant="secondary" onClick={() => void copy(event.join.url, "Link")} />
+                  {canShare && (
+                    <Button variant="secondary" icon="send" onClick={() => void share(event)}>
+                      Teilen
+                    </Button>
+                  )}
+                </span>
               </div>
             </div>
             {event.supervisorPin && (
-              <div class="stack tight">
-                <span class="label">Betreuer-PIN {event.supervisorRequired ? "(Pflicht)" : ""}</span>
+              <div class="stack stack--2">
+                <span class="eyebrow">Betreuer-PIN{event.supervisorRequired ? " (Pflicht)" : ""}</span>
                 <span class="pin">{event.supervisorPin}</span>
-                <span class="small muted">
+                <p class="muted">
                   {event.supervisorRequired
                     ? "Minderjährige Teams starten erst, wenn ein Betreuer diese PIN in der App eingibt. Nur an Betreuer geben."
                     : "Bestätigt in der App, dass ein Betreuer dabei ist. Nur an Betreuer geben."}
-                </span>
+                </p>
               </div>
             )}
           </div>
-          <div class="stack tight">
-            <QrCode value={event.join.qr} label={`QR-Code für den Einstieg mit Code ${event.join.code}`} />
-            <span class="small muted">Mit der Lykora-App scannen. Enthält Server und Code.</span>
-          </div>
-        </div>
-      </section>
+        </Card>
+        <Card class="col-4 event-qr" aria-label="QR-Code">
+          <QrCode value={event.join.qr} label={`QR-Code für den Einstieg mit Code ${event.join.code}`} />
+          <p class="muted">Mit der Lykora-App scannen. Enthält Server und Code.</p>
+          <Button class="no-print" variant="secondary" icon="print" block onClick={() => window.print()}>
+            Aushang drucken
+          </Button>
+        </Card>
+      </div>
 
-      <section class="card no-print" aria-labelledby="angaben">
-        <h2 id="angaben">Angaben</h2>
-        <dl class="kv">
-          <dt>Spiel</dt>
-          <dd>
-            {can(role, "game.read") ? <Link to={href("game", { gameId: event.gameId })}>{text(event.gameTitle)}</Link> : text(event.gameTitle)} · {event.gameVersion === null ? "Probestand" : `Version ${event.gameVersion}`}
-          </dd>
-          <dt>Termin</dt>
-          <dd>{formatDateTime(event.scheduledAt)}</dd>
-          <dt>Gestartet</dt>
-          <dd>{formatDateTime(event.startedAt)}</dd>
-          <dt>Beendet</dt>
-          <dd>{formatDateTime(event.endedAt)}</dd>
-          <dt>Pausen</dt>
-          <dd>{event.pauses.length}</dd>
-          <dt>Aufbewahrung</dt>
-          <dd>
-            {event.retentionDays} Tage nach dem Ende{event.purgedAt ? ` · personenbezogene Daten gelöscht am ${formatDateTime(event.purgedAt)}` : ""}
-          </dd>
-          <dt>Angelegt</dt>
-          <dd>{formatDateTime(event.createdAt)}</dd>
-        </dl>
-      </section>
+      <Card class="no-print" aria-labelledby="angaben">
+        <div class="stack stack--4">
+          <SectionHeader id="angaben" title="Angaben" />
+          <dl class="kv">
+            <dt>Spiel</dt>
+            <dd>
+              {can(role, "game.read") ? <Link to={href("game", { gameId: event.gameId })}>{text(event.gameTitle)}</Link> : text(event.gameTitle)} ·{" "}
+              {event.gameVersion === null ? "Probestand" : `Version ${event.gameVersion}`}
+            </dd>
+            <dt>Termin</dt>
+            <dd>{formatWhen(event.scheduledAt)}</dd>
+            <dt>Gestartet</dt>
+            <dd>{formatWhen(event.startedAt)}</dd>
+            <dt>Beendet</dt>
+            <dd>{formatWhen(event.endedAt)}</dd>
+            <dt>Pausen</dt>
+            <dd>{event.pauses.length}</dd>
+            <dt>Aufbewahrung</dt>
+            <dd>
+              {event.retentionDays} Tage nach dem Ende{event.purgedAt ? ` · personenbezogene Daten gelöscht am ${formatWhen(event.purgedAt)}` : ""}
+            </dd>
+            <dt>Angelegt</dt>
+            <dd>{formatWhen(event.createdAt)}</dd>
+          </dl>
+        </div>
+      </Card>
 
       {manage && (
         <EditDialog
@@ -182,30 +227,32 @@ function EditDialog({ event, open, onClose, onSaved }: { event: EventDto; open: 
   };
 
   return (
-    <Dialog open={open} title="Event bearbeiten" onClose={onClose}>
-      <form class="stack" onSubmit={save}>
+    <Dialog
+      open={open}
+      title="Event bearbeiten"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Abbrechen
+          </Button>
+          <Button type="submit" form="event-edit" variant="primary" loading={busy}>
+            Speichern
+          </Button>
+        </>
+      }
+    >
+      <form id="event-edit" class="stack stack--4" onSubmit={save}>
         <Field label="Name">
-          <input required value={name} onInput={(e) => setName(e.currentTarget.value)} />
+          <Input required value={name} onInput={(e) => setName(e.currentTarget.value)} />
         </Field>
         <Field label="Termin" hint="Leer lassen für ohne Termin">
-          <input type="datetime-local" value={when} onInput={(e) => setWhen(e.currentTarget.value)} />
+          <Input type="datetime-local" value={when} onInput={(e) => setWhen(e.currentTarget.value)} />
         </Field>
         <Field label="Aufbewahrung (Tage)" hint={RETENTION_HINT}>
-          <input type="number" min={1} max={365} required value={retention} onInput={(e) => setRetention(e.currentTarget.value)} />
+          <Input type="number" min={1} max={365} required value={retention} onInput={(e) => setRetention(e.currentTarget.value)} />
         </Field>
-        {error && (
-          <p class="notice error" role="alert">
-            {error}
-          </p>
-        )}
-        <div class="form-actions">
-          <button type="button" class="btn" onClick={onClose}>
-            Abbrechen
-          </button>
-          <button type="submit" class="btn primary" disabled={busy}>
-            Speichern
-          </button>
-        </div>
+        {error && <Notice status="danger">{error}</Notice>}
       </form>
     </Dialog>
   );

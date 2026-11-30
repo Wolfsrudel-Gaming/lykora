@@ -1,24 +1,66 @@
-/* Anmeldung */
+/* Anmeldung: Wortmarke, Claim, eine Karte; die Fehlerzeile ist reserviert */
 
 .login {
   min-height: 100vh;
   min-height: 100dvh;
   display: grid;
   place-items: center;
-  padding: 24px var(--gutter);
+  padding: var(--space-8) var(--gutter);
+  background: radial-gradient(70% 45% at 50% 0%, var(--accent-soft), transparent 70%), var(--ground);
 }
 
-.login .card {
-  width: min(420px, 100%);
-  padding: 28px 24px;
+.login__column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  width: min(400px, 100%);
 }
 
-.login .wordmark {
-  font-size: 34px;
-  margin-bottom: 4px;
+.login__brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  text-align: center;
 }
 
-.login .wordmark svg {
-  width: 36px;
-  height: 36px;
+.login__claim {
+  margin: 0;
+  color: var(--muted);
+  font: var(--type-lead);
+}
+
+.login__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-6);
+}
+
+.login__card h1 {
+  margin-bottom: var(--space-1);
+  text-transform: none;
+}
+
+/* Reserviert die Höhe einer einzeiligen Meldung; die Lücke zu den Feldern schrumpft entsprechend */
+.login__error {
+  min-height: var(--space-12);
+  margin-block: calc(var(--space-2) * -1);
+}
+
+.login__help {
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+  font: var(--type-dense);
+}
+
+@media (max-width: 639px) {
+  .login__card {
+    padding: var(--space-4);
+  }
+
+  .wordmark--xl {
+    font-size: 36px;
+  }
 }

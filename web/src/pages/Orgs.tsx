@@ -4,7 +4,8 @@ import { ROLE_LABELS } from "../lib/roles.ts";
 import { href, navigate } from "../lib/router.ts";
 import { api, errorText, notify, refreshOrgs, selectOrg, session } from "../lib/session.ts";
 import { useStore } from "../lib/store.ts";
-import { Empty, Field, useTitle } from "../ui/components.tsx";
+import { Avatar, Badge, Button, Card, EmptyState, Field, Input, Notice, PageHeader, SectionHeader, useTitle } from "../ui/components.tsx";
+import { Icon } from "../ui/icons.tsx";
 
 export function OrgsPage() {
   useTitle("Organisation");
@@ -39,72 +40,76 @@ export function OrgsPage() {
   };
 
   return (
-    <div class="page narrow stack loose">
-      <div class="page-head">
-        <h1>Organisation</h1>
-      </div>
-      <section class="card" aria-labelledby="orgs-list">
-        <h2 id="orgs-list">Deine Organisationen</h2>
-        {s.orgs.length === 0 ? (
-          <Empty>Du bist noch in keiner Organisation. Lass dich von einer Admin oder einem Admin einladen.</Empty>
-        ) : (
-          <ul class="list">
-            {s.orgs.map((o) => (
-              <li key={o.id} class="list-item">
-                <div class="grow">
-                  <strong>{o.name}</strong>
-                  <div class="small muted">
-                    {o.slug} · {ROLE_LABELS[o.role]}
+    <div class="page page--narrow stack stack--6">
+      <PageHeader title="Organisation" description="Spiele, Events und Mitglieder sind je Organisation getrennt." />
+      <Card aria-labelledby="orgs-list">
+        <div class="stack stack--3">
+          <SectionHeader id="orgs-list" title="Deine Organisationen" />
+          {s.orgs.length === 0 ? (
+            <EmptyState variant="inline" icon="building" title="Noch keine Organisation">
+              Lass dich von einer Admin oder einem Admin einladen.
+            </EmptyState>
+          ) : (
+            <ul class="org-list">
+              {s.orgs.map((o) => (
+                <li key={o.id} class="org-row">
+                  <Avatar name={o.name} square tone={o.id === s.orgId ? "accent" : undefined} />
+                  <div class="org-row__main">
+                    <strong class="wrap-anywhere">{o.name}</strong>
+                    <span class="org-row__meta">
+                      <span class="mono">{o.slug}</span>
+                      <Badge variant={o.role === "admin" ? "accent" : "neutral"}>{ROLE_LABELS[o.role]}</Badge>
+                    </span>
                   </div>
-                </div>
-                {o.id === s.orgId ? (
-                  <span class="badge on">Gewählt</span>
-                ) : (
-                  <button type="button" class="btn small" onClick={() => choose(o.id)}>
-                    Wählen
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      {isAdmin && (
-        <form class="card stack" onSubmit={create} aria-labelledby="org-new">
-          <h2 id="org-new">Neue Organisation</h2>
-          <p class="muted small">Du wirst dort Admin. Spiele, Events und Mitglieder sind je Organisation getrennt.</p>
-          <Field label="Name">
-            <input
-              required
-              value={name}
-              onInput={(e) => {
-                setName(e.currentTarget.value);
-                if (!slugTouched) setSlug(slugify(e.currentTarget.value));
-              }}
-            />
-          </Field>
-          <Field label="Kürzel" hint="2 bis 40 Zeichen: Kleinbuchstaben, Ziffern und Bindestriche">
-            <input
-              required
-              pattern="[a-z0-9\-]{2,40}"
-              value={slug}
-              onInput={(e) => {
-                setSlugTouched(true);
-                setSlug(e.currentTarget.value);
-              }}
-            />
-          </Field>
-          {error && (
-            <p class="notice error" role="alert">
-              {error}
-            </p>
+                  {o.id === s.orgId ? (
+                    <span class="org-row__current">
+                      <Icon name="check-circle" size={16} />
+                      Gewählt
+                    </span>
+                  ) : (
+                    <Button size="sm" onClick={() => choose(o.id)}>
+                      Wählen
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
           )}
-          <div class="form-actions">
-            <button type="submit" class="btn primary" disabled={busy}>
-              Anlegen
-            </button>
+        </div>
+      </Card>
+      {isAdmin && (
+        <Card as="form" onSubmit={create} aria-labelledby="org-new">
+          <div class="stack stack--4">
+            <SectionHeader id="org-new" title="Neue Organisation" description="Du wirst dort Admin." />
+            <Field label="Name">
+              <Input
+                required
+                value={name}
+                onInput={(e) => {
+                  setName(e.currentTarget.value);
+                  if (!slugTouched) setSlug(slugify(e.currentTarget.value));
+                }}
+              />
+            </Field>
+            <Field label="Kürzel" hint="2 bis 40 Zeichen: Kleinbuchstaben, Ziffern und Bindestriche">
+              <Input
+                required
+                pattern="[a-z0-9\-]{2,40}"
+                value={slug}
+                onInput={(e) => {
+                  setSlugTouched(true);
+                  setSlug(e.currentTarget.value);
+                }}
+              />
+            </Field>
+            {error && <Notice status="danger">{error}</Notice>}
+            <div class="form-actions">
+              <Button type="submit" variant="primary" loading={busy}>
+                Anlegen
+              </Button>
+            </div>
           </div>
-        </form>
+        </Card>
       )}
     </div>
   );

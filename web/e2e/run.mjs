@@ -304,17 +304,18 @@ async function main() {
   check("Ohne Anmeldung geht es zur Anmeldung", page.url().includes("/lykora/anmelden"));
   await shot(page, "anmeldung");
   await page.getByLabel("E-Mail").fill(ADMIN.email);
-  await page.getByLabel("Passwort").fill("falsch-falsch");
+  await page.getByLabel("Passwort", { exact: true }).fill("falsch-falsch");
   await page.getByRole("button", { name: "Anmelden" }).click();
   await page.getByRole("alert").filter({ hasText: "E-Mail oder Passwort falsch" }).waitFor();
   check("Falsches Passwort zeigt die Meldung des Servers", true);
-  await page.getByLabel("Passwort").fill(ADMIN.password);
+  await page.getByLabel("Passwort", { exact: true }).fill(ADMIN.password);
   await page.getByRole("button", { name: "Anmelden" }).click();
   await page.getByRole("navigation", { name: "Bereiche" }).waitFor();
   check("Anmeldung", true);
 
   // 2. Organisation anlegen
-  await page.getByRole("link", { name: /Standard|Organisation/ }).first().click();
+  await page.getByRole("button", { name: /Standard|Organisation/ }).first().click();
+  await page.getByRole("menuitem", { name: "Organisationen verwalten" }).click();
   await page.getByRole("heading", { name: "Neue Organisation" }).waitFor();
   await page.getByLabel("Name").fill("Pfadfinder Hennef");
   check("Kürzel wird aus dem Namen vorgeschlagen", (await page.getByLabel("Kürzel").inputValue()) === "pfadfinder-hennef");
@@ -1056,7 +1057,8 @@ async function main() {
   await shot(page, "mitglieder");
 
   // 16a. Einstellungen: Zahnrad in der Kopfzeile, Darstellung; ohne LYKORA_IMAGE sind Updates nicht eingerichtet.
-  await page.getByRole("link", { name: /^Einstellungen/ }).click();
+  await page.getByRole("button", { name: "Admin", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Einstellungen/ }).click();
   await page.getByRole("heading", { name: "Darstellung" }).waitFor();
   await page.getByRole("heading", { name: "Server und Updates" }).waitFor();
   await page.getByText("Updates sind nicht eingerichtet").waitFor();
@@ -1088,7 +1090,7 @@ async function main() {
   const phone = await newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   await phone.page.goto(`${APP}/events/${eventId}/leitstand`);
   await phone.page.getByLabel("E-Mail").fill("betreuer@example.org");
-  await phone.page.getByLabel("Passwort").fill("betreuer-geheim");
+  await phone.page.getByLabel("Passwort", { exact: true }).fill("betreuer-geheim");
   await phone.page.getByRole("button", { name: "Anmelden" }).click();
   await phone.page.locator(".supervisor").waitFor();
   check("Betreuer landen nach der Anmeldung in der einfachen Ansicht", phone.page.url().includes(`/events/${eventId}/betreuer`), phone.page.url());
@@ -1141,7 +1143,7 @@ async function main() {
   await toast(gmPhone.page, "Sitzung abgelaufen");
   check("Abgelaufene Sitzung führt zur Anmeldung", gmPhone.page.url().includes("/lykora/anmelden?weiter="), gmPhone.page.url());
   await gmPhone.page.getByLabel("E-Mail").fill(ADMIN.email);
-  await gmPhone.page.getByLabel("Passwort").fill(ADMIN.password);
+  await gmPhone.page.getByLabel("Passwort", { exact: true }).fill(ADMIN.password);
   await gmPhone.page.getByRole("button", { name: "Anmelden" }).click();
   await gmPhone.page.locator(".standings", { hasText: "Füchse" }).waitFor();
   check("Nach erneuter Anmeldung zurück an derselben Stelle", gmPhone.page.url().includes(`/events/${eventId}/leitstand`), gmPhone.page.url());

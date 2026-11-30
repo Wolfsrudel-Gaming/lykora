@@ -7,13 +7,26 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#0B0C0E" />
+    <meta name="description" content="Lykora: Leitstand für Geländespiele" />
     <title>Lykora</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <!-- Die Schriften, die jede Seite braucht (Text, Überschriften, Wortmarke): früh laden, damit der Text nicht springt. -->
+    <link rel="preload" href="fonts/AtkinsonNext-Regular.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="fonts/AtkinsonNext-SemiBold.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="fonts/AtkinsonNext-ExtraBold.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="fonts/BarlowCondensed-Bold.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="fonts/Fraunces-SemiBold.ttf" as="font" type="font/ttf" crossorigin />
     <script>
-      // Thema vor dem ersten Zeichnen setzen, damit nichts aufblitzt.
+      // Gespeichertes Thema (night, day, system) vor dem ersten Zeichnen setzen, damit nichts aufblitzt;
+      // die Farbe der Browserleiste folgt. Gleiche Regel wie lib/theme.ts.
       try {
         var t = localStorage.getItem("lykora.theme");
-        if (t === "day" || t === "night") document.documentElement.dataset.theme = t;
+        if (t !== "day" && t !== "system") t = "night";
+        var light = t === "day" || (t === "system" && window.matchMedia("(prefers-color-scheme: light)").matches);
+        document.documentElement.dataset.theme = t;
+        document.querySelector('meta[name="theme-color"]').setAttribute("content", light ? "#F3EEE4" : "#0B0C0E");
       } catch (e) {}
     </script>
   </head>

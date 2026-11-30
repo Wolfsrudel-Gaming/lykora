@@ -71,6 +71,36 @@ export function formatAgo(value: string | number | Date | null | undefined, now 
   return d === 1 ? "vor 1 Tag" : `vor ${d} Tagen`;
 }
 
+const WEEKDAYS = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+const MONTHS = ["Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sept.", "Okt.", "Nov.", "Dez."];
+
+/** Kurzes Datum mit Uhrzeit: „Sa, 14. Nov., 19:30“; in einem anderen Jahr mit Jahreszahl: „Sa, 14. Nov. 2026, 19:30“. */
+export function formatWhen(value: string | number | Date | null | undefined, now = Date.now()): string {
+  if (value === null || value === undefined) return "–";
+  const d = toDate(value);
+  if (Number.isNaN(d.getTime())) return "–";
+  const year = d.getFullYear() === new Date(now).getFullYear() ? "" : ` ${d.getFullYear()}`;
+  return `${WEEKDAYS[d.getDay()]}, ${d.getDate()}. ${MONTHS[d.getMonth()]}${year}, ${formatClock(d)}`;
+}
+
+/** Relative Zeit mit Punkt: „gerade eben“, „vor 5 Min.“, „vor 2 Std.“, „vor 1 Tag“, „vor 3 Tagen“, „in 5 Min.“; „nie“ ohne Wert. */
+export function formatRelative(value: string | number | Date | null | undefined, now = Date.now()): string {
+  if (value === null || value === undefined) return "nie";
+  const diff = (now - toDate(value).getTime()) / 1000;
+  const past = diff >= 0;
+  const s = Math.abs(diff);
+  if (s < 45) return "gerade eben";
+  const m = Math.round(s / 60);
+  let unit: string;
+  if (m < 60) unit = `${m} Min.`;
+  else if (Math.round(m / 60) < 36) unit = `${Math.round(m / 60)} Std.`;
+  else {
+    const d = Math.floor(Math.round(m / 60) / 24);
+    unit = d === 1 ? "1 Tag" : `${d} Tagen`;
+  }
+  return past ? `vor ${unit}` : `in ${unit}`;
+}
+
 export function formatBattery(level: number | null | undefined): string {
   if (level === null || level === undefined) return "–";
   return `${Math.round(level * 100)} %`;
@@ -96,7 +126,7 @@ export function formatCoord(lat: number, lon: number): string {
 }
 
 export const STATUS_LABELS: Record<EventStatus, string> = {
-  draft: "Entwurf",
+  draft: "Geplant",
   running: "Läuft",
   paused: "Pausiert",
   recalled: "Rückruf",

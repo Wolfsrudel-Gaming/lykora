@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import { errorText, signIn } from "../lib/session.ts";
-import { Field, useTitle } from "../ui/components.tsx";
+import { Button, Field, Input, Notice, useTitle } from "../ui/components.tsx";
 import { Lantern } from "../ui/icons.tsx";
 
 export function LoginPage() {
@@ -25,32 +25,32 @@ export function LoginPage() {
 
   return (
     <main class="login">
-      <form class="card stack" onSubmit={submit} aria-labelledby="login-title">
-        <div class="stack tight">
-          <span class="wordmark">
+      <div class="login__column">
+        <header class="login__brand">
+          <span class="wordmark wordmark--xl">
             <Lantern />
             Lykora
           </span>
-          <h1 id="login-title" class="label">
-            Leitstand · Anmeldung
+          <p class="login__claim">Der Leitstand für Geländespiele.</p>
+        </header>
+        <form class="card login__card" onSubmit={submit} aria-labelledby="login-title">
+          <h1 id="login-title" class="t-heading">
+            Anmelden
           </h1>
-        </div>
-        <Field label="E-Mail">
-          <input type="email" name="email" autoComplete="username" required value={email} onInput={(e) => setEmail(e.currentTarget.value)} />
-        </Field>
-        <Field label="Passwort">
-          <input type="password" name="password" autoComplete="current-password" required value={password} onInput={(e) => setPassword(e.currentTarget.value)} />
-        </Field>
-        {error && (
-          <p class="notice error" role="alert">
-            {error}
-          </p>
-        )}
-        <button type="submit" class="btn primary block" disabled={busy}>
-          {busy ? "Melde an …" : "Anmelden"}
-        </button>
-        <p class="small muted">Zugänge vergibt, wer in deiner Organisation Admin ist.</p>
-      </form>
+          <Field label="E-Mail">
+            <Input type="email" name="email" autoComplete="username" required value={email} onInput={(e) => setEmail(e.currentTarget.value)} />
+          </Field>
+          <Field label="Passwort">
+            <Input type="password" name="password" autoComplete="current-password" required value={password} onInput={(e) => setPassword(e.currentTarget.value)} />
+          </Field>
+          {/* Die Zeile für Fehler hat immer ihre Höhe: nichts rutscht, wenn eine Meldung erscheint. */}
+          <div class="login__error">{error && <Notice status="danger">{error}</Notice>}</div>
+          <Button type="submit" variant="primary" size="lg" block loading={busy}>
+            {busy ? "Melde an …" : "Anmelden"}
+          </Button>
+        </form>
+        <p class="login__help">Zugänge vergibt, wer in deiner Organisation Admin ist.</p>
+      </div>
     </main>
   );
 }

@@ -6,7 +6,7 @@
 import { Fragment } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { ApiError } from "../lib/api.ts";
-import { formatAgo, formatDate, formatDateTime, STATUS_LABELS } from "../lib/format.ts";
+import { formatDate, formatRelative, formatWhen, STATUS_LABELS } from "../lib/format.ts";
 import { href } from "../lib/router.ts";
 import { api, errorText, notify, session, setTheme, theme, type Theme } from "../lib/session.ts";
 import { useStore } from "../lib/store.ts";
@@ -34,17 +34,15 @@ import {
   type Progress,
   type Track,
 } from "../lib/update.ts";
-import { Empty, ErrorNotice, Field, Link, Loading, confirm, useNow, useTitle } from "../ui/components.tsx";
-import { Icon } from "../ui/icons.tsx";
+import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Field, Input, Link, Notice, PageHeader, SectionHeader, Skeleton, Spinner, Switch, confirm, useNow, useTitle, type Column } from "../ui/components.tsx";
+import { Icon, type IconName } from "../ui/icons.tsx";
 
 export function SettingsPage() {
   useTitle("Einstellungen");
   const s = useStore(session);
   return (
-    <div class="page narrow stack loose settings">
-      <div class="page-head">
-        <h1>Einstellungen</h1>
-      </div>
+    <div class="page page--narrow stack stack--6 settings">
+      <PageHeader title="Einstellungen" description={s.instanceAdmin ? "Darstellung auf diesem Gerät sowie Server und Updates." : "Darstellung auf diesem Gerät."} />
       <Appearance />
       {s.instanceAdmin && <ServerUpdates />}
     </div>
@@ -53,31 +51,35 @@ export function SettingsPage() {
 
 // Darstellung
 
-const THEMES: { value: Theme; label: string; hint: string }[] = [
-  { value: "night", label: "Nacht", hint: "Dunkel, der Standard: blendet nicht im Gelände und am Leitstand." },
-  { value: "day", label: "Tag", hint: "Hell, für Büro und Tageslicht." },
-  { value: "system", label: "System", hint: "Folgt der Einstellung deines Geräts." },
+const THEMES: { value: Theme; label: string; hint: string; icon: IconName }[] = [
+  { value: "night", label: "Nacht", hint: "Dunkel, der Standard: blendet nicht im Gelände und am Leitstand.", icon: "moon" },
+  { value: "day", label: "Tag", hint: "Hell, für Büro und Tageslicht.", icon: "sun" },
+  { value: "system", label: "System", hint: "Folgt der Einstellung deines Geräts.", icon: "sliders" },
 ];
 
 function Appearance() {
   const { value } = useStore(theme);
   return (
-    <section class="card stack" aria-labelledby="darstellung">
-      <h2 id="darstellung">Darstellung</h2>
-      <fieldset class="theme-choice">
-        <legend class="sr-only">Thema</legend>
-        {THEMES.map((t) => (
-          <label key={t.value} class="check theme-option">
-            <input type="radio" name="theme" value={t.value} checked={value === t.value} onChange={() => setTheme(t.value)} />
-            <span>
-              <strong>{t.label}</strong>
-              <small class="muted">{t.hint}</small>
-            </span>
-          </label>
-        ))}
-      </fieldset>
-      <p class="small muted">Gilt für dieses Gerät. Der Schalter in der Kopfzeile tut dasselbe.</p>
-    </section>
+    <Card aria-labelledby="darstellung">
+      <div class="stack stack--4">
+        <SectionHeader id="darstellung" title="Darstellung" description="Gilt für dieses Gerät. Der Schalter in der Kopfzeile tut dasselbe." />
+        <fieldset class="theme-choice">
+          <legend class="sr-only">Thema</legend>
+          {THEMES.map((t) => (
+            <label key={t.value} class={`theme-card${value === t.value ? " is-selected" : ""}`}>
+              <input type="radio" name="theme" value={t.value} checked={value === t.value} onChange={() => setTheme(t.value)} />
+              <span class="theme-card__icon" aria-hidden="true">
+                <Icon name={t.icon} size={24} />
+              </span>
+              <span class="theme-card__text">
+                <strong>{t.label}</strong>
+                <small>{t.hint}</small>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      </div>
+    </Card>
   );
 }
 
@@ -183,10 +185,20 @@ function ServerUpdates() {
 
   if (!status) {
     return (
-      <section class="card" aria-labelledby="server">
-        <h2 id="server">Server und Updates</h2>
-        {error ? <ErrorNotice error={error} retry={() => void load()} /> : <Loading text="Lädt den Stand der Updates …" />}
-      </section>
+      <Card aria-labelledby="server">
+        <div class="stack stack--4">
+          <SectionHeader id="server" title="Server und Updates" />
+          {error ? (
+            <ErrorState error={error} retry={() => void load()} />
+          ) : (
+            <div class="stack stack--2" role="status" aria-label="Lädt den Stand der Updates">
+              <Skeleton shape="title" width="60%" />
+              <Skeleton width="90%" />
+              <Skeleton width="75%" />
+            </div>
+          )}
+        </div>
+      </Card>
     );
   }
 
@@ -194,52 +206,50 @@ function ServerUpdates() {
   const inProgress = view.kind === "in_progress" || polling;
   return (
     <>
-      <section class="card stack" aria-labelledby="server">
-        <h2 id="server">Server und Updates</h2>
-        <div class={`notice ${view.tone} stack tight`} role="status">
-          <strong>{view.title}</strong>
-          {view.detail && <p>{view.detail}</p>}
-          {view.hint && <p class="small">{view.hint}</p>}
+      <Card aria-labelledby="server">
+        <div class="stack stack--4">
+          <SectionHeader id="server" title="Server und Updates" description="Lykora aktualisiert sich über einen Updater, nie während eines Events." />
+          <Notice status={view.tone} title={view.title}>
+            {view.detail && <p>{view.detail}</p>}
+            {view.hint && <p class="notice-hint">{view.hint}</p>}
+          </Notice>
+          <dl class="kv">
+            <dt>Installiert</dt>
+            <dd>{versionText(status.current)}</dd>
+            <dt>Image</dt>
+            <dd>{status.image ? <code>{status.image}</code> : "–"}</dd>
+            <dt>Geprüft</dt>
+            <dd>{status.lastCheckAt ? `${formatWhen(status.lastCheckAt)} (${formatRelative(status.lastCheckAt, now)})` : "noch nie"}</dd>
+          </dl>
+          {!status.configured ? (
+            <NotConfigured image={status.image} />
+          ) : (
+            <>
+              {refusal && <Notice status="danger">{refusal}</Notice>}
+              {view.applyBlocked && (
+                <p class="muted" id="apply-hint">
+                  {view.applyBlocked}
+                </p>
+              )}
+              <div class="form-actions">
+                <Button icon="refresh" loading={busy === "check"} disabled={busy !== null || inProgress} onClick={() => void check()}>
+                  {busy === "check" ? "Prüft …" : "Jetzt prüfen"}
+                </Button>
+                <Button
+                  variant="primary"
+                  icon="download"
+                  disabled={busy !== null || inProgress || !status.available || !!view.applyBlocked}
+                  aria-describedby={view.applyBlocked ? "apply-hint" : undefined}
+                  loading={busy === "apply"}
+                  onClick={() => void apply()}
+                >
+                  Jetzt aktualisieren
+                </Button>
+              </div>
+            </>
+          )}
         </div>
-        <dl class="kv">
-          <dt>Installiert</dt>
-          <dd>{versionText(status.current)}</dd>
-          <dt>Image</dt>
-          <dd>{status.image ? <code>{status.image}</code> : "–"}</dd>
-          <dt>Geprüft</dt>
-          <dd>{status.lastCheckAt ? formatDateTime(status.lastCheckAt) : "noch nie"}</dd>
-        </dl>
-        {!status.configured ? (
-          <NotConfigured image={status.image} />
-        ) : (
-          <>
-            {refusal && (
-              <p class="notice error" role="alert">
-                {refusal}
-              </p>
-            )}
-            {view.applyBlocked && (
-              <p class="small muted" id="apply-hint">
-                {view.applyBlocked}
-              </p>
-            )}
-            <div class="form-actions">
-              <button type="button" class="btn" disabled={busy !== null || inProgress} onClick={() => void check()}>
-                <Icon name="refresh" /> {busy === "check" ? "Prüft …" : "Jetzt prüfen"}
-              </button>
-              <button
-                type="button"
-                class="btn primary"
-                disabled={busy !== null || inProgress || !status.available || !!view.applyBlocked}
-                aria-describedby={view.applyBlocked ? "apply-hint" : undefined}
-                onClick={() => void apply()}
-              >
-                Jetzt aktualisieren
-              </button>
-            </div>
-          </>
-        )}
-      </section>
+      </Card>
       {progress && <ProgressCard progress={progress} onClose={progress.done ? () => setTrack(null) : undefined} />}
       {status.available && !inProgress && <AvailableCard status={status} />}
       {status.configured && <AutoSettings status={status} waiting={view.waiting} now={now} onSaved={setStatus} />}
@@ -249,96 +259,111 @@ function ServerUpdates() {
   );
 }
 
-/** Ohne LYKORA_IMAGE oder mit einem lokal gebauten Image gibt es keine Updates; hier steht, was zu tun ist. */
+/** Ohne LYKORA_IMAGE oder mit einem lokal gebauten Image gibt es keine Updates; die Technik steht eingeklappt darunter. */
 function NotConfigured({ image }: { image: string | null }) {
   return (
-    <div class="notice warn stack tight">
-      {image ? (
-        <p>
-          <code>LYKORA_IMAGE={image}</code> ist ein selbst gebautes Image, das in keiner Registry liegt; daraus lässt sich nichts erneuern. Für Updates in{" "}
-          <code>.env</code> ein Image von ghcr.io eintragen, z. B. <code>LYKORA_IMAGE=ghcr.io/wolfsrudel-gaming/lykora:testbuild</code>, dann{" "}
-          <code>docker compose pull && docker compose up -d</code>.
-        </p>
-      ) : (
-        <>
+    <details class="tech-details">
+      <summary>
+        <Icon name="chevron-right" size={16} class="tech-details__caret" />
+        Technische Hinweise: Updates einrichten
+      </summary>
+      <div class="stack stack--2">
+        {image ? (
           <p>
-            Ohne <code>LYKORA_IMAGE</code> weiß der Server nicht, wo neue Versionen erscheinen. In <code>.env</code> setzen, z. B.{" "}
-            <code>LYKORA_IMAGE=ghcr.io/wolfsrudel-gaming/lykora:testbuild</code>, dann <code>docker compose up -d</code>.
+            <code>LYKORA_IMAGE={image}</code> ist ein selbst gebautes Image, das in keiner Registry liegt; daraus lässt sich nichts erneuern. Für Updates in{" "}
+            <code>.env</code> ein Image von ghcr.io eintragen, z. B. <code>LYKORA_IMAGE=ghcr.io/wolfsrudel-gaming/lykora:testbuild</code>, dann{" "}
+            <code>docker compose pull && docker compose up -d</code>.
           </p>
-          <p>Ein lokal gebautes Image lässt sich nicht aus einer Registry erneuern; dafür gibt es keine Updates.</p>
-        </>
-      )}
-    </div>
+        ) : (
+          <>
+            <p>
+              Ohne <code>LYKORA_IMAGE</code> weiß der Server nicht, wo neue Versionen erscheinen. In <code>.env</code> setzen, z. B.{" "}
+              <code>LYKORA_IMAGE=ghcr.io/wolfsrudel-gaming/lykora:testbuild</code>, dann <code>docker compose up -d</code>.
+            </p>
+            <p>Ein lokal gebautes Image lässt sich nicht aus einer Registry erneuern; dafür gibt es keine Updates.</p>
+          </>
+        )}
+      </div>
+    </details>
   );
 }
 
 function ProgressCard({ progress, onClose }: { progress: Progress; onClose?: () => void }) {
+  const failed = progress.done && progress.stage !== "succeeded";
   return (
-    <section class={`card stack update-progress ${progress.stage}`} aria-labelledby="fortschritt">
-      <h2 id="fortschritt">Update</h2>
-      <ol class="update-steps">
-        {STEPS.map((label, i) => {
-          const current = i === progress.step && !progress.done;
-          return (
-            <li key={label} class={i < progress.step || (progress.done && progress.stage === "succeeded") ? "done" : current ? "current" : ""} aria-current={current ? "step" : undefined}>
-              {label}
-            </li>
-          );
-        })}
-      </ol>
-      <div class="stack tight" role="status" aria-live="polite">
-        <p class="strong row">
-          {!progress.done && <span class="spinner" aria-hidden="true" />}
-          {progress.title}
-        </p>
-        {progress.detail && <p class="muted">{progress.detail}</p>}
-      </div>
-      {onClose && (
-        <div class="form-actions">
-          {progress.stage === "succeeded" && (
-            <button type="button" class="btn primary" onClick={() => window.location.reload()}>
-              Neu laden
-            </button>
-          )}
-          <button type="button" class="btn" onClick={onClose}>
-            Ausblenden
-          </button>
+    <Card class={`update-progress ${progress.stage}`} aria-labelledby="fortschritt">
+      <div class="stack stack--4">
+        <SectionHeader id="fortschritt" title="Update" />
+        <ol class="update-steps">
+          {STEPS.map((label, i) => {
+            const done = i < progress.step || (progress.done && progress.stage === "succeeded");
+            const current = i === progress.step && !progress.done;
+            return (
+              <li key={label} class={done ? "done" : current ? "current" : failed && i === progress.step ? "failed" : ""} aria-current={current ? "step" : undefined}>
+                <span class="update-steps__mark" aria-hidden="true">
+                  {done ? <Icon name="check" size={16} /> : current ? <Spinner size={16} /> : failed && i === progress.step ? <Icon name="x" size={16} /> : i + 1}
+                </span>
+                <span>{label}</span>
+              </li>
+            );
+          })}
+        </ol>
+        <div role="status" aria-live="polite">
+          <Notice status={progress.done ? (progress.stage === "succeeded" ? "ok" : "danger") : "info"} title={progress.title}>
+            {progress.detail && <p>{progress.detail}</p>}
+          </Notice>
         </div>
-      )}
-    </section>
+        {onClose && (
+          <div class="form-actions">
+            <Button variant="ghost" onClick={onClose}>
+              Ausblenden
+            </Button>
+            {progress.stage === "succeeded" && (
+              <Button variant="primary" icon="refresh" onClick={() => window.location.reload()}>
+                Neu laden
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+    </Card>
   );
 }
 
 function AvailableCard({ status }: { status: UpdateStatus }) {
   const next = status.available!;
   return (
-    <section class="card stack" aria-labelledby="neu">
-      <h2 id="neu">Neue Version</h2>
-      <dl class="kv">
-        <dt>Version</dt>
-        <dd>{versionText(next)}</dd>
-        <dt>Installiert</dt>
-        <dd>{versionText(status.current)}</dd>
-      </dl>
-      <h3>Änderungen</h3>
-      {status.changes.length ? (
-        <ul class="changes">
-          {status.changes.map((c) => (
-            <li key={c.sha}>
-              <a href={c.url} target="_blank" rel="noopener">
-                {c.title}
-              </a>{" "}
-              <span class="small muted mono">
-                {shortCommit(c.sha)}
-                {c.date ? ` · ${formatDate(c.date)}` : ""}
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p class="small muted">Keine Liste der Änderungen: GitHub war nicht erreichbar oder die Commits sind dort nicht zu finden.</p>
-      )}
-    </section>
+    <Card aria-labelledby="neu">
+      <div class="stack stack--4">
+        <SectionHeader id="neu" title="Neue Version" />
+        <dl class="kv">
+          <dt>Version</dt>
+          <dd>{versionText(next)}</dd>
+          <dt>Installiert</dt>
+          <dd>{versionText(status.current)}</dd>
+        </dl>
+        <div class="stack stack--2">
+          <h3 class="t-label">Änderungen</h3>
+          {status.changes.length ? (
+            <ul class="changes">
+              {status.changes.map((c) => (
+                <li key={c.sha}>
+                  <a href={c.url} target="_blank" rel="noopener">
+                    {c.title}
+                  </a>{" "}
+                  <span class="muted mono">
+                    {shortCommit(c.sha)}
+                    {c.date ? ` · ${formatDate(c.date)}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p class="muted">Keine Liste der Änderungen: GitHub war nicht erreichbar oder die Commits sind dort nicht zu finden.</p>
+          )}
+        </div>
+      </div>
+    </Card>
   );
 }
 
@@ -348,7 +373,7 @@ function Blocked({ status, now }: { status: UpdateStatus; now: number }) {
   if (!b) return null;
   if (b.reason === "event_running") {
     return (
-      <p class="small muted">
+      <p class="muted">
         Gerade aktiv:{" "}
         {b.events.map((e, i) => (
           <Fragment key={e.id}>
@@ -360,7 +385,7 @@ function Blocked({ status, now }: { status: UpdateStatus; now: number }) {
     );
   }
   return (
-    <p class="small muted">
+    <p class="muted">
       Nächstes Zeitfenster: {zonedWhen(b.nextWindowAt, status.timezone, now)} ({status.timezone}).
     </p>
   );
@@ -407,131 +432,152 @@ function AutoSettings({ status, waiting, now, onSaved }: { status: UpdateStatus;
   };
 
   return (
-    <form class="card stack" onSubmit={submit} aria-labelledby="auto">
-      <h2 id="auto">Automatische Updates</h2>
-      <label class="check">
-        <input type="checkbox" checked={auto} aria-describedby="auto-hint" onChange={(e) => setAuto(e.currentTarget.checked)} />
-        <strong>Updates automatisch einspielen</strong>
-      </label>
-      <div id="auto-hint" class="stack tight small muted">
-        <p>Liegt eine neue Version in der Registry, spielt der Updater sie von selbst ein: Server samt Dashboard, nicht die App.</p>
-        <ul>
-          <li>Nie während eines Events: Solange ein Event läuft, pausiert ist oder im Rückruf steht, wartet das Update.</li>
-          <li>Rückfall: Startet die neue Version nicht gesund, läuft die bisherige weiter.</li>
-          <li>Beim Neustart ist der Server kurz nicht erreichbar, meist unter einer Minute. Die App holt den Abgleich danach nach.</li>
-        </ul>
-      </div>
-      <label class="check">
-        <input type="checkbox" checked={useWindow} onChange={(e) => setUseWindow(e.currentTarget.checked)} />
-        Nur in einem Zeitfenster
-      </label>
-      {useWindow && (
-        <div class="window-fields">
-          <Field label="Von">
-            <input type="time" required value={from} onInput={(e) => setFrom(e.currentTarget.value)} />
-          </Field>
-          <Field label="Bis">
-            <input type="time" required value={to} onInput={(e) => setTo(e.currentTarget.value)} />
-          </Field>
-          <p class="small muted" role="status">
-            Zeitzone des Servers: {status.timezone}. {windowProblem ?? windowText({ from, to })}
-          </p>
+    <Card as="form" onSubmit={submit} aria-labelledby="auto">
+      <div class="stack stack--4">
+        <SectionHeader id="auto" title="Automatische Updates" />
+        <Switch label="Updates automatisch einspielen" checked={auto} aria-describedby="auto-hint" onChange={(e) => setAuto(e.currentTarget.checked)} />
+        <div id="auto-hint" class="stack stack--2 muted">
+          <p>Liegt eine neue Version in der Registry, spielt der Updater sie von selbst ein: Server samt Dashboard, nicht die App.</p>
+          <ul class="bullets">
+            <li>Nie während eines Events: Solange ein Event läuft, pausiert ist oder im Rückruf steht, wartet das Update.</li>
+            <li>Rückfall: Startet die neue Version nicht gesund, läuft die bisherige weiter.</li>
+            <li>Beim Neustart ist der Server kurz nicht erreichbar, meist unter einer Minute. Die App holt den Abgleich danach nach.</li>
+          </ul>
         </div>
-      )}
-      {waiting && (
-        <div class="notice stack tight" role="status">
-          <p>{waiting}</p>
-          <Blocked status={status} now={now} />
+        <Switch label="Nur in einem Zeitfenster" checked={useWindow} onChange={(e) => setUseWindow(e.currentTarget.checked)} />
+        {useWindow && (
+          <div class="window-fields">
+            <Field label="Von">
+              <Input type="time" required value={from} onInput={(e) => setFrom(e.currentTarget.value)} />
+            </Field>
+            <Field label="Bis">
+              <Input type="time" required value={to} onInput={(e) => setTo(e.currentTarget.value)} />
+            </Field>
+            <p class="muted" role="status">
+              Zeitzone des Servers: {status.timezone}. {windowProblem ?? windowText({ from, to })}
+            </p>
+          </div>
+        )}
+        {waiting && (
+          <Notice status="info">
+            <p>{waiting}</p>
+            <Blocked status={status} now={now} />
+          </Notice>
+        )}
+        {error && <Notice status="danger">{error}</Notice>}
+        <div class="form-actions">
+          <Button type="submit" variant="primary" loading={busy} disabled={!dirty || !!windowProblem}>
+            Speichern
+          </Button>
         </div>
-      )}
-      {error && (
-        <p class="notice error" role="alert">
-          {error}
-        </p>
-      )}
-      <div class="form-actions">
-        <button type="submit" class="btn primary" disabled={busy || !dirty || !!windowProblem}>
-          Speichern
-        </button>
       </div>
-    </form>
+    </Card>
   );
 }
 
 function UpdaterCard({ status, now }: { status: UpdateStatus; now: number }) {
   const u = status.updater;
   return (
-    <section class="card stack" aria-labelledby="updater">
-      <div class="row between">
-        <h2 id="updater">Updater</h2>
-        <span class={`badge ${u.connected ? "on" : "quiet"}`}>{u.connected ? "Verbunden" : "Nicht verbunden"}</span>
+    <Card aria-labelledby="updater">
+      <div class="stack stack--4">
+        <SectionHeader
+          id="updater"
+          title="Updater"
+          actions={
+            <Badge variant={u.connected ? "ok" : "warn"} dot>
+              {u.connected ? "Verbunden" : "Nicht verbunden"}
+            </Badge>
+          }
+        />
+        <dl class="kv">
+          <dt>Zuletzt gesehen</dt>
+          <dd>{u.lastSeenAt ? `${formatRelative(u.lastSeenAt, now)} (${formatWhen(u.lastSeenAt)})` : "noch nie"}</dd>
+          <dt>Zustand</dt>
+          <dd>
+            {u.state ? UPDATER_STATE_LABELS[u.state] : "–"}
+            {u.message && <span class="muted"> – {u.message}</span>}
+          </dd>
+        </dl>
+        {!u.connected && (
+          <>
+            <Notice status="warn" title="Der Updater meldet sich nicht.">
+              Er ist ein eigener Container aus demselben Image und fragt den Server etwa jede Minute. Ohne ihn wird nichts eingespielt.
+            </Notice>
+            <details class="tech-details">
+              <summary>
+                <Icon name="chevron-right" size={16} class="tech-details__caret" />
+                Technische Hinweise: Updater einrichten
+              </summary>
+              <div class="stack stack--2">
+                <p>
+                  Einrichtung auf dem Server im Ordner mit <code>compose.yaml</code>:
+                </p>
+                <pre>
+                  <code>docker compose pull{"\n"}docker compose up -d</code>
+                </pre>
+                <p>
+                  Der Dienst <code>updater</code> braucht den Docker-Socket (<code>/var/run/docker.sock</code>, sonst <code>DOCKER_SOCKET</code> in <code>.env</code>) und
+                  liest den Token aus dem Volume <code>data</code>. Was er tut, zeigt <code>docker compose logs updater</code>.
+                </p>
+              </div>
+            </details>
+          </>
+        )}
       </div>
-      <dl class="kv">
-        <dt>Zuletzt gesehen</dt>
-        <dd>{u.lastSeenAt ? `${formatAgo(u.lastSeenAt, now)} (${formatDateTime(u.lastSeenAt)})` : "noch nie"}</dd>
-        <dt>Zustand</dt>
-        <dd>
-          {u.state ? UPDATER_STATE_LABELS[u.state] : "–"}
-          {u.message && <span class="muted"> – {u.message}</span>}
-        </dd>
-      </dl>
-      {!u.connected && (
-        <div class="notice warn stack tight">
-          <strong>Der Updater meldet sich nicht.</strong>
-          <p>
-            Er ist ein eigener Container aus demselben Image und fragt den Server etwa jede Minute. Ohne ihn wird nichts eingespielt. Einrichtung auf dem Server im
-            Ordner mit <code>compose.yaml</code>:
-          </p>
-          <pre>
-            <code>docker compose pull{"\n"}docker compose up -d</code>
-          </pre>
-          <p>
-            Der Dienst <code>updater</code> braucht den Docker-Socket (<code>/var/run/docker.sock</code>, sonst <code>DOCKER_SOCKET</code> in <code>.env</code>) und
-            liest den Token aus dem Volume <code>data</code>. Was er tut, zeigt <code>docker compose logs updater</code>.
-          </p>
-        </div>
-      )}
-    </section>
+    </Card>
   );
 }
 
-const HISTORY_BADGE: Record<UpdateState, string> = { running: "on", succeeded: "", failed: "strong", rolled_back: "strong" };
+const HISTORY_BADGE: Record<UpdateState, { variant: "ok" | "danger" | "warn" | "accent"; dot: boolean }> = {
+  running: { variant: "accent", dot: true },
+  succeeded: { variant: "ok", dot: true },
+  failed: { variant: "danger", dot: true },
+  rolled_back: { variant: "warn", dot: true },
+};
+
+const HISTORY_COLUMNS: Column<UpdateEntry>[] = [
+  { key: "when", header: "Wann", cell: (h) => <span class="mono">{formatWhen(h.startedAt)}</span> },
+  {
+    key: "version",
+    header: "Version",
+    cell: (h) => (
+      <span class="history-version">
+        {buildLabel(h.from)}
+        <Icon name="arrow-right" size={16} />
+        {buildLabel(h.to)}
+      </span>
+    ),
+  },
+  { key: "trigger", header: "Auslöser", cell: (h) => TRIGGER_LABELS[h.trigger] },
+  {
+    key: "result",
+    header: "Ergebnis",
+    cell: (h) => (
+      <div class="stack stack--1">
+        <span>
+          <Badge variant={HISTORY_BADGE[h.state].variant} dot={HISTORY_BADGE[h.state].dot}>
+            {UPDATE_STATE_LABELS[h.state]}
+          </Badge>
+        </span>
+        {h.message && <span class="muted">{h.message}</span>}
+      </div>
+    ),
+  },
+];
 
 function HistoryCard({ history }: { history: UpdateEntry[] }) {
   return (
-    <section class="card" aria-labelledby="verlauf">
-      <h2 id="verlauf">Verlauf</h2>
-      {!history.length ? (
-        <Empty>Noch keine Updates.</Empty>
-      ) : (
-        <table class="table cards">
-          <thead>
-            <tr>
-              <th>Wann</th>
-              <th>Version</th>
-              <th>Auslöser</th>
-              <th>Ergebnis</th>
-            </tr>
-          </thead>
-          <tbody>
-            {history.map((h) => (
-              <tr key={h.id}>
-                <td data-label="Wann" class="mono">
-                  {formatDateTime(h.startedAt)}
-                </td>
-                <td data-label="Version">
-                  {buildLabel(h.from)} → {buildLabel(h.to)}
-                </td>
-                <td data-label="Auslöser">{TRIGGER_LABELS[h.trigger]}</td>
-                <td data-label="Ergebnis">
-                  <span class={`badge ${HISTORY_BADGE[h.state]}`}>{UPDATE_STATE_LABELS[h.state]}</span>
-                  {h.message && <div class="small muted">{h.message}</div>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </section>
+    <Card aria-labelledby="verlauf">
+      <div class="stack stack--3">
+        <SectionHeader id="verlauf" title="Verlauf" />
+        <DataTable
+          caption="Bisherige Updates"
+          columns={HISTORY_COLUMNS}
+          rows={history}
+          rowKey={(h) => String(h.id)}
+          empty={<EmptyState variant="inline" icon="clock" title="Noch keine Updates" />}
+        />
+      </div>
+    </Card>
   );
 }

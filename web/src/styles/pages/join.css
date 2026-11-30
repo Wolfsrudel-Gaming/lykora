@@ -1,7 +1,7 @@
-/* Einstieg */
+/* Einstieg: Landeseite für Spieler, Event-Code, QR, PIN, Schritte */
 
 .join-code {
-  font: 700 clamp(40px, 9vw, 72px) / 1 var(--font-mono);
+  font: var(--type-display);
   letter-spacing: 0.14em;
   color: var(--accent-text);
   overflow-wrap: anywhere;
@@ -9,8 +9,8 @@
 
 .qr {
   background: #fff;
-  padding: 12px;
-  border-radius: var(--radius);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
   width: min(260px, 100%);
   line-height: 0;
 }
@@ -23,7 +23,7 @@
 }
 
 .pin {
-  font: 700 28px/1 var(--font-mono);
+  font: var(--type-clock);
   letter-spacing: 0.12em;
 }
 
@@ -31,27 +31,82 @@
   min-height: 100vh;
   min-height: 100dvh;
   display: flex;
+  justify-content: center;
+  padding: var(--space-8) var(--gutter) var(--space-12);
+  background: radial-gradient(70% 40% at 50% 0%, var(--accent-soft), transparent 70%), var(--ground);
+}
+
+.player__column {
+  display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 32px var(--gutter);
-  gap: 20px;
+  gap: var(--space-5);
+  width: min(480px, 100%);
   text-align: center;
 }
 
-.player .card {
-  width: min(520px, 100%);
+.player__title {
+  text-transform: none;
+}
+
+.player__code {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-5) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.player__card {
+  width: 100%;
   text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
 }
 
-.player ol {
+.player__card > h2 {
+  margin-bottom: 0;
+}
+
+.player__qr {
+  display: flex;
+  justify-content: center;
+}
+
+/* Nummerierte Schritte mit Kreis */
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
   margin: 0;
-  padding-left: 22px;
-  display: grid;
-  gap: 8px;
+  padding: 0;
+  list-style: none;
+  counter-reset: schritt;
 }
 
-.player .btn.primary {
-  min-height: 64px;
-  font-size: 18px;
-  width: min(520px, 100%);
+.steps li {
+  position: relative;
+  min-height: var(--space-6);
+  padding-left: var(--space-10);
+  counter-increment: schritt;
+}
+
+.steps li::before {
+  content: counter(schritt);
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: var(--space-6);
+  height: var(--space-6);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-pill);
+  color: var(--accent-text);
+  font: var(--type-badge);
 }

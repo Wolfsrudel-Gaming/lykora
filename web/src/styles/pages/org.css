@@ -1,0 +1,47 @@
+/* Organisationen */
+
+.org-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.org-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--space-16);
+  padding-block: var(--space-2);
+}
+
+.org-row + .org-row {
+  border-top: 1px solid var(--line);
+}
+
+.org-row__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  flex: 1;
+  min-width: 0;
+}
+
+.org-row__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+  font: var(--type-caption);
+}
+
+.org-row__current {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+  color: var(--accent-text);
+  font: var(--type-label);
+}

@@ -5,8 +5,8 @@ import { onLiveReconnect } from "./lib/live.ts";
 import { api, currentOrg, restoreSession, selectOrg, session, setTheme, signOut, theme } from "./lib/session.ts";
 import { useStore } from "./lib/store.ts";
 import { buildLabel, dismissVersion, newerVersion, refreshUpdateHint, updateHint, versionNotice, watchVersion } from "./lib/update.ts";
-import { ConfirmHost, ErrorNotice, Link, Loading, Toasts } from "./ui/components.tsx";
-import { Icon, Lantern } from "./ui/icons.tsx";
+import { Avatar, Banner, Button, ConfirmHost, ErrorNotice, IconButton, Link, Loading, Menu, Segmented, Sheet, Toasts, type MenuEntry } from "./ui/components.tsx";
+import { Icon, Lantern, type IconName } from "./ui/icons.tsx";
 import { lazyPage } from "./ui/lazy.tsx";
 import { LoginPage } from "./pages/Login.tsx";
 import { JoinPage } from "./pages/Join.tsx";
@@ -88,12 +88,12 @@ function Page({ match }: { match: Match }) {
 
 function TopBar({ match }: { match: Match | null }) {
   const s = useStore(session);
-  const { value: mode } = useStore(theme);
+  const { value: mode, resolved } = useStore(theme);
   const hint = useStore(updateHint);
   const [open, setOpen] = useState(false);
   const loc = useLocation();
   useEffect(() => setOpen(false), [loc.path]);
-  // Punkt am Zahnrad für Admins der Instanz; refreshUpdateHint fragt höchstens alle 10 Minuten.
+  // Punkt am Avatar für Admins der Instanz; refreshUpdateHint fragt höchstens alle 10 Minuten.
   useEffect(() => {
     if (!s.instanceAdmin) return;
     const refresh = () => void refreshUpdateHint(() => api.updateStatus());
@@ -103,79 +103,137 @@ function TopBar({ match }: { match: Match | null }) {
   }, [s.instanceAdmin]);
   // Nur für Admins der Instanz: Nach einem Nutzerwechsel im selben Tab könnte der Punkt sonst nachleuchten.
   const dot = s.instanceAdmin && hint.available;
-  const role = s.orgs.find((o) => o.id === s.orgId)?.role;
+  const org = s.orgs.find((o) => o.id === s.orgId);
+  const role = org?.role;
   const section = match?.name ?? "";
-  const nav: { to: RouteName; label: string; active: boolean; show: boolean }[] = [
-    { to: "events", label: "Events", active: ["events", "eventNew", "event", "control", "supervisor"].includes(section), show: can(role, "event.read") },
-    { to: "games", label: "Spiele", active: section.startsWith("game") || section.startsWith("editor") || section === "onSite", show: can(role, "game.read") },
-    { to: "members", label: "Mitglieder", active: section === "members", show: can(role, "org.manage") },
+  const nav: { to: RouteName; label: string; icon: IconName; active: boolean; show: boolean }[] = [
+    { to: "events", label: "Events", icon: "calendar", active: ["events", "eventNew", "event", "control", "supervisor"].includes(section), show: can(role, "event.read") },
+    { to: "games", label: "Spiele", icon: "map", active: section.startsWith("game") || section.startsWith("editor") || section === "onSite", show: can(role, "game.read") },
+    { to: "members", label: "Mitglieder", icon: "users", active: section === "members", show: can(role, "org.manage") },
   ];
+  const visible = nav.filter((n) => n.show);
+  const name = s.user?.name ?? "Konto";
+  const night = resolved === "night";
+
+  const orgItems: MenuEntry[] = [
+    ...(s.orgs.length > 1
+      ? ([
+          { type: "heading", label: "Organisation wechseln" },
+          ...s.orgs.map((o) => ({
+            id: `org-${o.id}`,
+            label: o.name,
+            checked: o.id === s.orgId,
+            onSelect: () => {
+              if (o.id === s.orgId) return;
+              selectOrg(o.id);
+              navigate(href(homeRoute()));
+            },
+          })),
+          { type: "separator" },
+        ] as MenuEntry[])
+      : []),
+    { id: "orgs", label: "Organisationen verwalten", icon: "building", onSelect: () => navigate(href("orgs")) },
+  ];
+  const userItems: MenuEntry[] = [
+    { type: "heading", label: s.user?.email ?? name },
+    { id: "account", label: "Konto", icon: "user", onSelect: () => navigate(href("account")) },
+    { id: "settings", label: dot ? "Einstellungen (Update verfügbar)" : "Einstellungen", icon: "gear", onSelect: () => navigate(href("settings")) },
+    { type: "separator" },
+    { id: "logout", label: "Abmelden", icon: "logout", onSelect: () => void signOut() },
+  ];
+
   return (
-    <header class={`topbar${open ? " open" : ""}`}>
-      <Link to={href(homeRoute())} class="wordmark" aria-label="Lykora, zur Startseite">
-        <Lantern />
-        Lykora
-      </Link>
-      <span class="spacer" />
-      <button type="button" class="btn small menu-toggle" aria-expanded={open} aria-label="Menü" onClick={() => setOpen(!open)}>
-        <Icon name={open ? "x" : "menu"} />
-      </button>
-      <nav aria-label="Bereiche">
-        {nav
-          .filter((n) => n.show)
-          .map((n) => (
-            <Link key={n.to} to={href(n.to)} aria-current={n.active ? "page" : undefined}>
+    <header class="topbar">
+      <div class="topbar__inner">
+        <Link to={href(homeRoute())} class="topbar__brand wordmark" aria-label="Lykora, zur Startseite">
+          <Lantern />
+          <span class="wordmark-text">Lykora</span>
+        </Link>
+        <span class="topbar__sep" aria-hidden="true" />
+        <div class="topbar__org">
+          <Menu items={orgItems} label="Organisation" align="start">
+            <span class="topbar__trunc">{org?.name ?? "Organisation"}</span>
+          </Menu>
+        </div>
+        <nav class="topbar__nav" aria-label="Bereiche">
+          {visible.map((n) => (
+            <Link key={n.to} to={href(n.to)} class="topbar__link" aria-current={n.active ? "page" : undefined}>
               {n.label}
             </Link>
           ))}
-      </nav>
-      <div class="topbar-tools">
-        {s.orgs.length > 1 && (
-          <select
-            class="org"
-            aria-label="Organisation"
-            value={s.orgId ?? ""}
-            onChange={(e) => {
-              selectOrg(e.currentTarget.value);
-              navigate(href(homeRoute()));
-            }}
-          >
-            {s.orgs.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.name}
-              </option>
-            ))}
-          </select>
-        )}
-        <Link to={href("orgs")} class="btn small ghost" aria-current={section === "orgs" ? "page" : undefined}>
-          {s.orgs.length > 1 ? "Organisationen" : (currentOrg()?.name ?? "Organisation")}
-        </Link>
-        <button
-          type="button"
-          class="btn small"
-          aria-label={mode === "night" ? "Tag-Thema einschalten" : "Nacht-Thema einschalten"}
-          title={mode === "night" ? "Tag-Thema" : "Nacht-Thema"}
-          onClick={() => setTheme(mode === "night" ? "day" : "night")}
-        >
-          <Icon name={mode === "night" ? "sun" : "moon"} />
-        </button>
-        <Link
-          to={href("settings")}
-          class="btn small settings-link"
-          aria-current={section === "settings" ? "page" : undefined}
-          aria-label={dot ? "Einstellungen, Update verfügbar" : "Einstellungen"}
-          title="Einstellungen"
-        >
-          <Icon name="gear" />
-          {dot && <span class="hint-dot" aria-hidden="true" />}
-        </Link>
-        <Link to={href("account")} class="btn small" aria-current={section === "account" ? "page" : undefined} title="Konto">
-          {s.user?.name ?? "Konto"}
-        </Link>
-        <button type="button" class="btn small" onClick={() => void signOut()}>
-          Abmelden
-        </button>
+        </nav>
+        <span class="spacer" />
+        <div class="topbar__tools">
+          <IconButton
+            label={night ? "Tag-Thema einschalten" : "Nacht-Thema einschalten"}
+            icon={night ? "sun" : "moon"}
+            onClick={() => setTheme(night ? "day" : "night")}
+          />
+          <div class="topbar__user">
+            <Menu items={userItems} label="Konto-Menü" align="end">
+              <span class="topbar__avatar">
+                <Avatar name={name} size="sm" tone="accent" />
+                {dot && <span class="hint-dot" aria-hidden="true" />}
+              </span>
+              <span class="topbar__user-name">{name}</span>
+            </Menu>
+          </div>
+        </div>
+        <span class="topbar__burger">
+          <IconButton label="Menü öffnen" icon="menu" aria-expanded={open} onClick={() => setOpen(true)} />
+        </span>
       </div>
+      <Sheet open={open} title="Menü" onClose={() => setOpen(false)}>
+        <div class="sheet-menu">
+          <div class="sheet-menu__who">
+            <Avatar name={name} tone="accent" />
+            <div class="min0">
+              <strong>{name}</strong>
+              <small>{s.user?.email}</small>
+            </div>
+          </div>
+          <ul class="sheet-menu__list" aria-label="Bereiche">
+            {visible.map((n) => (
+              <li key={n.to}>
+                <Link to={href(n.to)} class="sheet-menu__link" aria-current={n.active ? "page" : undefined}>
+                  <Icon name={n.icon} />
+                  {n.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <ul class="sheet-menu__list" aria-label="Konto">
+            <li>
+              <Link to={href("account")} class="sheet-menu__link" aria-current={section === "account" ? "page" : undefined}>
+                <Icon name="user" />
+                Konto
+              </Link>
+            </li>
+            <li>
+              <Link to={href("settings")} class="sheet-menu__link" aria-current={section === "settings" ? "page" : undefined}>
+                <Icon name="gear" />
+                {dot ? "Einstellungen (Update verfügbar)" : "Einstellungen"}
+              </Link>
+            </li>
+          </ul>
+          <div class="stack stack--2">
+            <p class="eyebrow sheet-menu__label">Darstellung</p>
+            <Segmented
+              label="Thema"
+              value={mode}
+              options={[
+                { id: "night", label: "Nacht", icon: "moon" },
+                { id: "day", label: "Tag", icon: "sun" },
+                { id: "system", label: "System", icon: "sliders" },
+              ]}
+              onChange={(v) => setTheme(v)}
+            />
+          </div>
+          <Button variant="secondary" icon="logout" block onClick={() => void signOut()}>
+            Abmelden
+          </Button>
+        </div>
+      </Sheet>
     </header>
   );
 }
@@ -185,16 +243,18 @@ function VersionBand() {
   const next = newerVersion(useStore(versionNotice));
   if (!next) return null;
   return (
-    <div class="version-band" role="status">
-      <span>Lykora wurde aktualisiert ({buildLabel(next)}). Neu laden, um die neue Version zu nutzen.</span>
-      <span class="row nowrap">
-        <button type="button" class="btn small primary" onClick={() => window.location.reload()}>
-          Neu laden
-        </button>
-        <button type="button" class="btn small ghost" aria-label="Hinweis ausblenden" onClick={dismissVersion}>
-          <Icon name="x" />
-        </button>
-      </span>
+    <div class="version-band">
+      <Banner
+        status="info"
+        onClose={dismissVersion}
+        action={
+          <Button size="sm" variant="primary" icon="refresh" onClick={() => window.location.reload()}>
+            Neu laden
+          </Button>
+        }
+      >
+        Lykora wurde aktualisiert ({buildLabel(next)}). Neu laden, um die neue Version zu nutzen.
+      </Banner>
     </div>
   );
 }
@@ -242,7 +302,7 @@ export function App() {
   if (match?.name === "design") return <DesignPage />;
   if (!s.ready && s.offline) {
     return (
-      <main class="page narrow stack">
+      <main class="page page--narrow stack stack--4">
         <h1>Lykora</h1>
         <ErrorNotice error={new Error(`${s.offline} Die Anmeldung bleibt gespeichert; neuer Versuch alle 10 Sekunden.`)} retry={() => void restoreSession()} />
       </main>

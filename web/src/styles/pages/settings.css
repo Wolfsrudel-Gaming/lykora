@@ -1,60 +1,97 @@
-/* Einstellungen und Updates (pages/Settings.tsx, Zahnrad und Versionsband in app.tsx) */
+/* Einstellungen und Updates (pages/Settings.tsx) */
 
-.settings-link {
-  position: relative;
-}
-
-/* Punkt am Zahnrad: Eine neue Version ist da. */
-.hint-dot {
-  position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 2px var(--surface);
-}
-
-.version-band {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  padding: 8px var(--gutter);
-  background: var(--accent-soft);
-  border-bottom: 1px solid var(--line);
-}
-
-.notice.warn {
-  border-left-color: var(--accent);
-}
-
+/* Darstellung: drei wählbare Kacheln, die Radiofelder liegen unsichtbar darüber */
 .theme-choice {
   display: grid;
-  gap: 4px;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
 }
 
-.theme-option > span {
+.theme-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--field);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-hover) var(--ease-out),
+    background-color var(--dur-hover) var(--ease-out);
+}
+
+.theme-card:hover {
+  background-image: linear-gradient(var(--hover), var(--hover));
+}
+
+.theme-card.is-selected {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.theme-card:has(input:focus-visible) {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
+.theme-card input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.theme-card__icon {
   display: grid;
-  gap: 2px;
+  place-items: center;
+  flex: none;
+  width: var(--space-10);
+  height: var(--space-10);
+  border-radius: var(--radius-md);
+  background: var(--raised);
+  color: var(--muted);
 }
 
+.theme-card.is-selected .theme-card__icon {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.theme-card__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-px);
+  min-width: 0;
+}
+
+.theme-card__text small {
+  color: var(--muted);
+  font: var(--type-dense);
+}
+
+/* Code und Technik */
 .settings code {
-  font: 500 13px/1.4 var(--font-mono);
+  font: var(--type-mono);
   background: var(--raised);
-  padding: 1px 5px;
-  border-radius: 4px;
+  padding: var(--space-px) var(--space-1);
+  border-radius: var(--radius-xs);
   overflow-wrap: anywhere;
 }
 
 .settings pre {
   margin: 0;
-  padding: 10px 12px;
-  background: var(--raised);
-  border-radius: var(--radius-small);
-  font: 500 13px/1.5 var(--font-mono);
+  padding: var(--space-3);
+  background: var(--sunken);
+  border-radius: var(--radius-sm);
+  font: var(--type-mono);
   overflow-x: auto;
 }
 
@@ -63,8 +100,52 @@
   background: none;
 }
 
-.settings .notice ul {
+.settings .notice p {
   margin: 0;
+}
+
+.settings .notice p + p {
+  margin-top: var(--space-1);
+}
+
+/* Technik-Hinweise: eingeklappt, damit die Seite für Spielleitung ruhig bleibt */
+.tech-details > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-md);
+  color: var(--muted);
+  font: var(--type-label);
+  cursor: pointer;
+  list-style: none;
+}
+
+.tech-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.tech-details > summary:hover {
+  color: var(--text);
+}
+
+.tech-details__caret {
+  flex: none;
+  transition: transform var(--dur-hover) var(--ease-out);
+}
+
+.tech-details[open] .tech-details__caret {
+  transform: rotate(90deg);
+}
+
+.tech-details[open] > summary {
+  margin-bottom: var(--space-2);
+}
+
+.bullets {
+  margin: 0;
+  padding-left: var(--space-5);
+  display: grid;
+  gap: var(--space-1);
 }
 
 .window-fields {
@@ -75,13 +156,21 @@
 
 .window-fields > p {
   grid-column: 1 / -1;
+  margin: 0;
 }
 
 .changes {
   margin: 0;
-  padding-left: 18px;
+  padding-left: var(--space-5);
   display: grid;
-  gap: 4px;
+  gap: var(--space-1);
+}
+
+.history-version {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
 }
 
 /* Verlauf: Zeitpunkt und Auslöser bleiben auf einer Zeile, die anderen Spalten brechen um. */
@@ -90,64 +179,65 @@
   white-space: nowrap;
 }
 
-/* Schritte eines Updates: erledigt, gerade dran, offen */
+/* Schritte eines Updates: erledigt, gerade dran, offen, fehlgeschlagen */
 .update-steps {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
-  gap: 6px;
-  counter-reset: schritt;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: var(--space-2);
 }
 
 .update-steps li {
-  counter-increment: schritt;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line);
-  border-radius: var(--radius-small);
+  border-radius: var(--radius-sm);
   color: var(--muted);
-  font-size: 14px;
+  font: var(--type-dense);
 }
 
-.update-steps li::before {
-  content: counter(schritt);
+.update-steps__mark {
   display: inline-grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
-  border: 1px solid var(--edge);
-  border-radius: 50%;
-  font: 700 12px/1 var(--font-mono);
   flex: none;
+  width: var(--space-6);
+  height: var(--space-6);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  font: var(--type-badge);
 }
 
 .update-steps li.done {
   color: var(--text);
 }
 
-.update-steps li.done::before {
-  content: "✓";
-  background: var(--accent);
-  border-color: var(--accent);
+.update-steps li.done .update-steps__mark {
+  background: var(--accent-graphic);
+  border-color: var(--accent-graphic);
   color: var(--on-accent);
 }
 
 .update-steps li.current {
   color: var(--text);
-  border-color: var(--accent);
+  border-color: var(--accent-line);
   font-weight: 600;
 }
 
-.update-steps li.current::before {
-  border-color: var(--accent);
+.update-steps li.current .update-steps__mark {
+  border-color: var(--accent-line);
   color: var(--accent-text);
 }
 
-.update-progress.failed,
-.update-progress.rolled_back {
-  border-color: var(--edge);
+.update-steps li.failed {
+  color: var(--text);
+  border-color: var(--danger-line);
+}
+
+.update-steps li.failed .update-steps__mark {
+  border-color: var(--danger);
+  color: var(--danger);
 }

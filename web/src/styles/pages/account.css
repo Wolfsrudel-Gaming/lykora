@@ -1,0 +1,47 @@
+/* Konto */
+
+.account-profile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.account-profile__main {
+  min-width: 0;
+}
+
+.account-profile__main p {
+  margin: var(--space-1) 0 0;
+}
+
+.account-roles {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: var(--space-3) 0 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.account-roles li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--control-lg);
+  min-width: 0;
+}
+
+.account-signout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.account-signout p {
+  margin: var(--space-1) 0 0;
+}

@@ -2,7 +2,7 @@ import { useState } from "preact/hooks";
 import { ROLE_LABELS } from "../lib/roles.ts";
 import { api, errorText, notify, session, signOut } from "../lib/session.ts";
 import { useStore } from "../lib/store.ts";
-import { Field, useTitle } from "../ui/components.tsx";
+import { Avatar, Badge, Button, Card, Field, Input, Notice, PageHeader, SectionHeader, useTitle } from "../ui/components.tsx";
 
 export function AccountPage() {
   useTitle("Konto");
@@ -33,49 +33,57 @@ export function AccountPage() {
   };
 
   return (
-    <div class="page narrow stack loose">
-      <div class="page-head">
-        <h1>Konto</h1>
-      </div>
-      <section class="card">
-        <dl class="kv">
-          <dt>Name</dt>
-          <dd>{s.user?.name}</dd>
-          <dt>E-Mail</dt>
-          <dd>{s.user?.email}</dd>
-          <dt>Rollen</dt>
-          <dd>{s.orgs.map((o) => `${o.name}: ${ROLE_LABELS[o.role]}`).join(" · ") || "–"}</dd>
-        </dl>
-      </section>
-      <form class="card stack" onSubmit={submit} aria-labelledby="pw">
-        <h2 id="pw">Passwort ändern</h2>
-        <input type="email" autoComplete="username" value={s.user?.email ?? ""} readOnly hidden />
-        <Field label="Aktuelles Passwort">
-          <input type="password" autoComplete="current-password" required value={current} onInput={(e) => setCurrent(e.currentTarget.value)} />
-        </Field>
-        <Field label="Neues Passwort" hint="Mindestens 10 Zeichen">
-          <input type="password" autoComplete="new-password" minLength={10} required value={next} onInput={(e) => setNext(e.currentTarget.value)} />
-        </Field>
-        <Field label="Neues Passwort wiederholen">
-          <input type="password" autoComplete="new-password" minLength={10} required value={repeat} onInput={(e) => setRepeat(e.currentTarget.value)} />
-        </Field>
-        {error && (
-          <p class="notice error" role="alert">
-            {error}
-          </p>
-        )}
-        <div class="form-actions">
-          <button type="submit" class="btn primary" disabled={busy}>
-            Passwort ändern
-          </button>
+    <div class="page page--narrow stack stack--6">
+      <PageHeader title="Konto" description="Deine Zugangsdaten und Rollen." />
+      <Card aria-labelledby="profil" class="account-profile">
+        <Avatar name={s.user?.name ?? "?"} size="lg" tone="accent" />
+        <div class="account-profile__main">
+          <h2 id="profil" class="t-subhead">
+            {s.user?.name}
+          </h2>
+          <p class="muted wrap-anywhere">{s.user?.email}</p>
         </div>
-      </form>
-      <section class="card row between">
-        <span>Auf diesem Gerät abmelden</span>
-        <button type="button" class="btn" onClick={() => void signOut()}>
+        {s.orgs.length > 0 && (
+          <ul class="account-roles" aria-label="Rollen">
+            {s.orgs.map((o) => (
+              <li key={o.id}>
+                <span class="wrap-anywhere">{o.name}</span>
+                <Badge variant={o.role === "admin" ? "accent" : "neutral"}>{ROLE_LABELS[o.role]}</Badge>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      <Card as="form" onSubmit={submit} aria-labelledby="pw">
+        <div class="stack stack--4">
+          <SectionHeader id="pw" title="Passwort ändern" description="Beim Ändern werden alle anderen Anmeldungen beendet." />
+          <input type="email" autoComplete="username" value={s.user?.email ?? ""} readOnly hidden />
+          <Field label="Aktuelles Passwort">
+            <Input type="password" autoComplete="current-password" required value={current} onInput={(e) => setCurrent(e.currentTarget.value)} />
+          </Field>
+          <Field label="Neues Passwort" hint="Mindestens 10 Zeichen">
+            <Input type="password" autoComplete="new-password" minLength={10} required value={next} onInput={(e) => setNext(e.currentTarget.value)} />
+          </Field>
+          <Field label="Neues Passwort wiederholen">
+            <Input type="password" autoComplete="new-password" minLength={10} required value={repeat} onInput={(e) => setRepeat(e.currentTarget.value)} />
+          </Field>
+          {error && <Notice status="danger">{error}</Notice>}
+          <div class="form-actions">
+            <Button type="submit" variant="primary" loading={busy}>
+              Passwort ändern
+            </Button>
+          </div>
+        </div>
+      </Card>
+      <Card class="account-signout">
+        <div>
+          <strong>Auf diesem Gerät abmelden</strong>
+          <p class="muted">Du musst dich danach neu anmelden.</p>
+        </div>
+        <Button variant="secondary" icon="logout" onClick={() => void signOut()}>
           Abmelden
-        </button>
-      </section>
+        </Button>
+      </Card>
     </div>
   );
 }

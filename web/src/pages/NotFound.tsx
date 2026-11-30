@@ -1,17 +1,16 @@
 import { href } from "../lib/router.ts";
-import { Link, useTitle } from "../ui/components.tsx";
+import { ButtonLink, PageHeader, useTitle } from "../ui/components.tsx";
 
 export function NotFound() {
   useTitle("Nicht gefunden");
   return (
-    <div class="page narrow stack">
-      <h1>Seite nicht gefunden</h1>
-      <p class="muted">Diese Adresse gibt es im Dashboard nicht.</p>
-      <p>
-        <Link to={href("home")} class="btn">
+    <div class="page page--narrow stack stack--6">
+      <PageHeader title="Seite nicht gefunden" description="Diese Adresse gibt es im Dashboard nicht. Prüfe den Link oder geh zurück zur Startseite." />
+      <div>
+        <ButtonLink to={href("home")} variant="primary" icon="home">
           Zur Startseite
-        </Link>
-      </p>
+        </ButtonLink>
+      </div>
     </div>
   );
 }
