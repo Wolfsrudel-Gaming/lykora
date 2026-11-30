@@ -219,6 +219,13 @@ class Fx extends ChangeNotifier {
     await buzz(Buzz.safety);
   }
 
+  /// Ruhiger Hinweis für Kleinkind-Spiele (Sperrzone, Lebenszeichen): sanfter UI-Ton bei halber Lautstärke
+  /// und ein kurzer Puls. Löst keinen Sicherheitsalarm aus, die Atmosphäre läuft weiter.
+  Future<void> gentleAlert() async {
+    await play(Sound.hint, volume: 0.4);
+    await buzz(Buzz.pulse);
+  }
+
   /// Lage geklärt: Die Atmosphäre setzt wieder ein.
   void safetyCleared() {
     if (!_safetyActive) return;

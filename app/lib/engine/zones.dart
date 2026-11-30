@@ -21,9 +21,13 @@ const zoneLeaveHold = 10000;
 /// Alarm (Ton, Vibration, Durchsage) für dieselbe Zone frühestens nach so vielen ms wieder.
 const zoneRepeatCooldown = 30000;
 
+/// Kleinkind-Spiele: So lange darf das Team ununterbrochen in der Zone stehen, bevor aus dem ruhigen Hinweis
+/// der laute Alarm wird.
+const zoneEscalateAfter = Duration(seconds: 20);
+
 /// Warnung zu einer Sperrzone oder zur Spielfeldgrenze.
 class ZoneAlert {
-  ZoneAlert(this.message, {required this.inside, this.zone, this.distance = 0, this.uncertain = false});
+  ZoneAlert(this.message, {required this.inside, this.zone, this.distance = 0, this.uncertain = false, this.insideSince});
   final String message;
 
   /// Sicher in der Zone: Stufe A, Vollbild
@@ -37,6 +41,9 @@ class ZoneAlert {
 
   /// Die Ortung ist zu ungenau, um zu wissen, ob das Team in der Zone steht; nur Hinweis, nie Vollbild.
   final bool uncertain;
+
+  /// Seit wann (Uhr des Aufrufers, ms) das Team ununterbrochen in der Zone steht; nur bei [inside] gesetzt.
+  final int? insideSince;
 
   bool get boundary => zone == null;
 }
@@ -60,6 +67,9 @@ class _Track {
 
   /// Seit wann die Fixes durchgehend außerhalb liegen, solange der Zustand „drin“ ist
   int? outSince;
+
+  /// Beginn des ununterbrochenen Aufenthalts in der Zone (Austritts-Hysterese eingerechnet)
+  int? insideSince;
   int? lastInsideAlarm;
   int? lastNearAlarm;
 }
@@ -108,6 +118,7 @@ class ZoneTracker {
           if (gone && (reliable || d >= accuracy + leaveMargin)) {
             track.level = _Level.clear;
             track.outSince = null;
+            track.insideSince = null;
           }
         }
       } else {
@@ -115,6 +126,7 @@ class ZoneTracker {
         if (track.streak >= enterFixes) {
           track.level = _Level.inside;
           track.streak = 0;
+          track.insideSince = now;
           if (_due(track.lastInsideAlarm, now)) {
             track.lastInsideAlarm = now;
             alarms.add('zone_inside');
@@ -123,7 +135,7 @@ class ZoneTracker {
       }
 
       if (track.level == _Level.inside) {
-        inside ??= ZoneAlert('Ihr seid in der Sperrzone „$name“. Geht sofort zurück.', inside: true, zone: z);
+        inside ??= ZoneAlert('Ihr seid in der Sperrzone „$name“. Geht sofort zurück.', inside: true, zone: z, insideSince: track.insideSince);
         continue;
       }
       // Nah: Eintritt bei der Warnschwelle, Austritt erst ein Stück dahinter.

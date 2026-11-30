@@ -297,6 +297,7 @@ class GameController extends ChangeNotifier {
   void tick() {
     _clock.value = now();
     if (session == null || game == null) return;
+    if (_checkEscalation()) notifyListeners();
     final rest = remaining;
     final signature = (heartbeatDue ? 1 : 0) | (positionFresh ? 2 : 0) | (rest != null && rest <= 0 ? 4 : 0);
     if (signature != _timeSignature) {
@@ -552,6 +553,7 @@ class GameController extends ChangeNotifier {
     trail.clear();
     peilTarget = null;
     zoneAlert = null;
+    _escalatedZone = null;
     _zones.reset();
     mediaProgress.value = const MediaProgress();
     tileProgress.value = const TileProgress();
@@ -872,9 +874,37 @@ class GameController extends ChangeNotifier {
   void _checkZones() {
     final update = _zones.update(game!, position!, accuracy ?? 0, _deviceClock());
     zoneAlert = update.alert;
+    final toddler = game!.toddler;
     for (final kind in update.alarms) {
-      onAlert?.call(kind);
+      // Kleinkind-Spiel: Eintritt zuerst ruhig, der laute Alarm kommt erst mit der Eskalation.
+      onAlert?.call(kind == 'zone_inside' && toddler ? 'zone_inside_calm' : kind);
     }
+    _checkEscalation();
+  }
+
+  /// Sperrzone, für die der laute Alarm im Kleinkind-Spiel schon ausgelöst wurde.
+  String? _escalatedZone;
+
+  /// Im Kleinkind-Spiel: Das Team steht schon so lange in der Sperrzone, dass es laut wurde.
+  bool get zoneEscalated {
+    final z = zoneAlert;
+    return z != null && z.inside && z.zone != null && z.zone!.id == _escalatedZone;
+  }
+
+  /// Nach [zoneEscalateAfter] ununterbrochen in der Sperrzone wird der ruhige Hinweis zum lauten Alarm.
+  /// Gibt true zurück, wenn es gerade eskaliert ist.
+  bool _checkEscalation() {
+    final z = zoneAlert;
+    if (z == null || !z.inside || z.zone == null || game?.toddler != true) {
+      _escalatedZone = null;
+      return false;
+    }
+    final since = z.insideSince;
+    if (since == null || _escalatedZone == z.zone!.id) return false;
+    if (_deviceClock() - since < zoneEscalateAfter.inMilliseconds) return false;
+    _escalatedZone = z.zone!.id;
+    onAlert?.call('zone_inside');
+    return true;
   }
 
   // ---------------------------------------------------------------------------

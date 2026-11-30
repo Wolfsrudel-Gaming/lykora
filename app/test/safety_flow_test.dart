@@ -2,6 +2,7 @@
 //
 // Die Handy-Uhr steht still und rückt nur, wenn der Test es sagt; so sind Countdown und Alter genau prüfbar.
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -42,6 +43,15 @@ class _BrokenSos extends GameController {
   Future<SosResult> sos({String? message}) async => throw StateError('kaputt');
 }
 
+/// Das Testspiel als Kleinkind-Spiel: scareLevel 0 und keine Altersangabe.
+Map<String, dynamic> _toddlerGame() {
+  final g = jsonDecode(jsonEncode(gameJson)) as Map<String, dynamic>;
+  final meta = g['meta'] as Map<String, dynamic>;
+  meta['scareLevel'] = 0;
+  meta.remove('ageGroups');
+  return g;
+}
+
 const _phone = '+49 170 0000000';
 
 /// Spiel im Lauf bei [width] dp Breite und Schrift [scale].
@@ -51,6 +61,7 @@ Future<(GameController, AppSettings)> _setup(
   double scale = 1.0,
   _Clock? clock,
   bool broken = false,
+  bool toddler = false,
 }) async {
   // Fehler sammeln statt abbrechen: Überläufe anderer Bildschirme (Home) gehören nicht zu diesen Tests.
   errors.clear();
@@ -70,7 +81,7 @@ Future<(GameController, AppSettings)> _setup(
   addTearDown(tester.view.reset);
   tester.platformDispatcher.textScaleFactorTestValue = scale;
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-  server = FakeServer();
+  server = FakeServer(game: toddler ? _toddlerGame() : null);
   late GameController c;
   late AppSettings settings;
   await tester.runAsync(() async {
@@ -509,6 +520,171 @@ void main() {
       await tester.pump();
       expect(find.text('Danke, ihr seid wieder sicher.'), findsNothing);
       expect(Fx.instance.safetyActive, isFalse);
+    });
+  });
+
+  group('Kleinkind-Spiele: ruhig zuerst, Eskalation nach 20 Sekunden', () {
+    late List<Buzz> buzzes;
+    late List<(Sound, double)> sounds;
+    late List<String> alerts;
+
+    /// Hört Ton, Vibration und die Alarme des Controllers mit. Fx.play meldet die Lautstärke nicht, deshalb
+    /// hört custom mit (gibt false zurück, spielt also weiter wie sonst).
+    void listen(GameController c) {
+      buzzes = [];
+      sounds = [];
+      alerts = [];
+      Fx.instance.onBuzz = buzzes.add;
+      Fx.instance.custom = (s, v) {
+        sounds.add((s, v));
+        return true;
+      };
+      final prev = c.onAlert;
+      addTearDown(() {
+        Fx.instance
+          ..onBuzz = null
+          ..custom = null;
+      });
+      // Die SafetyLayer setzt onAlert beim Aufbau; wir hängen uns danach davor.
+      c.onAlert = (k) {
+        alerts.add(k);
+        prev?.call(k);
+      };
+    }
+
+    testWidgets('Eintritt: ruhiger Hinweis ohne Absperrband, leiser Ton, kurze Vibration', (tester) async {
+      final clock = _Clock();
+      final (c, s) = await _setup(tester, clock: clock, toddler: true);
+      await _pumpApp(tester, c, s);
+      listen(c);
+      expect(c.game!.toddler, isTrue);
+      await _fix(tester, c, _onRoad.$1, _onRoad.$2, 5);
+      buzzes.clear(); // die Vorwarnung „Zone nah“ ist nicht Teil dieses Tests
+      await _fix(tester, c, _onRoad.$1, _onRoad.$2, 5);
+      expect(find.text('Ihr seid in einem gesperrten Bereich. Geht bitte zurück zum Weg.'), findsOneWidget);
+      expect(find.text('ECHT – KEIN SPIEL'), findsNothing);
+      expect(find.byType(TapeFrame), findsNothing);
+      expect(find.textContaining('Achtung, echte Durchsage'), findsNothing);
+      expect(alerts, contains('zone_inside_calm'));
+      expect(alerts, isNot(contains('zone_inside')));
+      expect(Fx.instance.safetyActive, isFalse, reason: 'kein Vollalarm');
+      expect(sounds.any((e) => e.$1 == Sound.safety), isFalse);
+      expect(sounds.where((e) => e.$1 == Sound.hint && e.$2 <= 0.5), isNotEmpty);
+      expect(buzzes, contains(Buzz.pulse));
+      expect(buzzes, isNot(contains(Buzz.safety)));
+    });
+
+    testWidgets('nach 20 Sekunden ununterbrochen in der Zone: lauter Alarm und Vollbild', (tester) async {
+      final clock = _Clock();
+      final (c, s) = await _setup(tester, clock: clock, toddler: true);
+      await _pumpApp(tester, c, s);
+      listen(c);
+      await _fix(tester, c, _onRoad.$1, _onRoad.$2, 5);
+      await _fix(tester, c, _onRoad.$1, _onRoad.$2, 5);
+      await _wait(tester, clock, c, const Duration(seconds: 19));
+      expect(c.zoneEscalated, isFalse);
+      expect(find.text('ECHT – KEIN SPIEL'), findsNothing);
+      expect(Fx.instance.safetyActive, isFalse);
+
+      await _wait(tester, clock, c, const Duration(seconds: 2));
+      await _settle(tester);
+      expect(c.zoneEscalated, isTrue);
+      expect(alerts, contains('zone_inside'));
+      expect(find.text('ECHT – KEIN SPIEL'), findsOneWidget);
+      expect(find.textContaining('Ihr seid in der Sperrzone „Straße“.'), findsOneWidget);
+      expect(Fx.instance.safetyActive, isTrue);
+    });
+
+    testWidgets('wer die Zone vorher verlässt, eskaliert nicht', (tester) async {
+      final clock = _Clock();
+      final (c, s) = await _setup(tester, clock: clock, toddler: true);
+      await _pumpApp(tester, c, s);
+      listen(c);
+      await _fix(tester, c, _onRoad.$1, _onRoad.$2, 5);
+      await _fix(tester, c, _onRoad.$1, _onRoad.$2, 5);
+      await _wait(tester, clock, c, const Duration(seconds: 12));
+      await _fix(tester, c, _atCenter.$1, _atCenter.$2, 5);
+      await _wait(tester, clock, c, const Duration(seconds: 30));
+      expect(c.zoneEscalated, isFalse);
+      expect(alerts, isNot(contains('zone_inside')));
+      expect(Fx.instance.safetyActive, isFalse);
+    });
+
+    testWidgets('Ortung ungenau bleibt nur ein Hinweis, auch nach 20 Sekunden', (tester) async {
+      final clock = _Clock();
+      final (c, s) = await _setup(tester, clock: clock, toddler: true);
+      await _pumpApp(tester, c, s);
+      listen(c);
+      for (var i = 0; i < 4; i++) {
+        await _fix(tester, c, _onRoad.$1, _onRoad.$2, 80);
+      }
+      await _wait(tester, clock, c, const Duration(seconds: 40));
+      expect(c.zoneAlert!.uncertain, isTrue);
+      expect(find.textContaining('Ortung ungenau'), findsOneWidget);
+      expect(alerts, isNot(contains('zone_inside')));
+      expect(Fx.instance.safetyActive, isFalse);
+    });
+
+    testWidgets('normales Spiel bleibt laut: sofort Vollbild, Alarm, keine ruhige Seite', (tester) async {
+      final clock = _Clock();
+      final (c, s) = await _setup(tester, clock: clock);
+      await _pumpApp(tester, c, s);
+      listen(c);
+      expect(c.game!.toddler, isFalse);
+      await _fix(tester, c, _onRoad.$1, _onRoad.$2, 5);
+      await _fix(tester, c, _onRoad.$1, _onRoad.$2, 5);
+      expect(alerts, contains('zone_inside'));
+      expect(alerts, isNot(contains('zone_inside_calm')));
+      expect(find.text('ECHT – KEIN SPIEL'), findsOneWidget);
+      expect(find.textContaining('gesperrten Bereich'), findsNothing);
+      expect(Fx.instance.safetyActive, isTrue);
+    });
+
+    testWidgets('Rückruf bleibt im Kleinkind-Spiel laut', (tester) async {
+      final clock = _Clock();
+      final (c, s) = await _setup(tester, clock: clock, toddler: true);
+      await _pumpApp(tester, c, s);
+      listen(c);
+      server.status = 'recalled';
+      await _act(tester, () => c.sync());
+      expect(find.text('ALLE ZURÜCK ZUM SAMMELPUNKT'), findsOneWidget);
+      expect(alerts, contains('recall'));
+      expect(Fx.instance.safetyActive, isTrue);
+    });
+
+    testWidgets('SOS bleibt im Kleinkind-Spiel unverändert', (tester) async {
+      final clock = _Clock();
+      final (c, s) = await _setup(tester, clock: clock, toddler: true);
+      await tester.pumpWidget(_wrap(c, s, const SosScreen()));
+      await _settle(tester);
+      await _holdSos(tester);
+      expect(server.sos, hasLength(1), reason: 'SOS wird wie sonst gesendet');
+    });
+
+    testWidgets('Lebenszeichen: sanfter Ton statt Alarm', (tester) async {
+      final clock = _Clock();
+      final (c, s) = await _setup(tester, clock: clock, toddler: true);
+      await _pumpApp(tester, c, s);
+      listen(c);
+      final interval = Duration(seconds: c.game!.safety.heartbeatInterval);
+      await _wait(tester, clock, c, interval + const Duration(seconds: 30));
+      expect(c.heartbeatDue, isTrue);
+      expect(find.text('Ja, alles okay'), findsOneWidget);
+      expect(sounds.any((e) => e.$1 == Sound.safety), isFalse);
+      expect(sounds.where((e) => e.$1 == Sound.hint && e.$2 <= 0.5), isNotEmpty);
+      expect(buzzes, contains(Buzz.pulse));
+      expect(buzzes, isNot(contains(Buzz.safety)));
+    });
+
+    testWidgets('Lebenszeichen im normalen Spiel bleibt laut', (tester) async {
+      final clock = _Clock();
+      final (c, s) = await _setup(tester, clock: clock);
+      await _pumpApp(tester, c, s);
+      listen(c);
+      final interval = Duration(seconds: c.game!.safety.heartbeatInterval);
+      await _wait(tester, clock, c, interval + const Duration(seconds: 30));
+      expect(sounds.where((e) => e.$1 == Sound.safety && e.$2 == 1), isNotEmpty);
+      expect(buzzes, contains(Buzz.safety));
     });
   });
 

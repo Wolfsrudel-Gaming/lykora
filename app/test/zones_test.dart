@@ -3,6 +3,8 @@
 // Die Sperrzone „Straße“ des Testspiels ist ein schmaler Streifen; seine Südkante liegt bei Länge 7,155
 // auf Breite 50,8167. Ein Meter entspricht etwa 0,000009 Grad Breite.
 
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lykora/data/controller.dart';
 import 'package:lykora/engine/zones.dart';
@@ -18,6 +20,62 @@ GeoPoint at(double m) => GeoPoint(_southEdge + m * 0.000009, _lon);
 
 void main() {
   final game = Game(gameJson);
+
+  group('Kleinkind-Spiel', () {
+    Game withMeta(void Function(Map<String, dynamic> meta) f) {
+      final g = jsonDecode(jsonEncode(gameJson)) as Map<String, dynamic>;
+      f(g['meta'] as Map<String, dynamic>);
+      return Game(g);
+    }
+
+    test('scareLevel 0 ohne Altersangabe zählt', () {
+      expect(
+        withMeta(
+          (m) => m
+            ..['scareLevel'] = 0
+            ..remove('ageGroups'),
+        ).toddler,
+        isTrue,
+      );
+      expect(
+        withMeta(
+          (m) => m
+            ..['scareLevel'] = 0
+            ..['ageGroups'] = <String>[],
+        ).toddler,
+        isTrue,
+      );
+    });
+
+    test('Altersangabe oder höherer Schrecken zählt nicht', () {
+      expect(
+        withMeta(
+          (m) => m
+            ..['scareLevel'] = 0
+            ..['ageGroups'] = ['6-9'],
+        ).toddler,
+        isFalse,
+      );
+      expect(
+        withMeta(
+          (m) => m
+            ..['scareLevel'] = 1
+            ..remove('ageGroups'),
+        ).toddler,
+        isFalse,
+      );
+      expect(
+        withMeta(
+          (m) => m
+            ..remove('scareLevel')
+            ..remove('ageGroups'),
+        ).toddler,
+        isFalse,
+        reason: 'ohne Angabe gilt Stufe 1',
+      );
+      expect(game.toddler, isFalse);
+    });
+  });
 
   group('ZoneTracker', () {
     late ZoneTracker tracker;
@@ -44,6 +102,21 @@ void main() {
       }
       expect(alarms.where((a) => a == 'zone_inside'), isEmpty);
       expect(alarms.where((a) => a == 'zone_near'), hasLength(1), reason: 'die Warnung vor der Zone kommt einmal');
+    });
+
+    test('Eintrittszeit läuft ununterbrochen und beginnt nach dem Austritt neu', () {
+      fix(5);
+      final inside = fix(6);
+      expect(inside.alert!.insideSince, t);
+      final since = t;
+      expect(fix(7).alert!.insideSince, since, reason: 'bleibt beim Eintritt stehen');
+      // Weit draußen: Austritt, danach neuer Eintritt mit neuer Zeit.
+      fix(-30);
+      fix(-30);
+      fix(5);
+      final again = fix(6);
+      expect(again.alert!.insideSince, t);
+      expect(again.alert!.insideSince, greaterThan(since));
     });
 
     test('Eintritt erst nach zwei Fixes in Folge, dann einmal Alarm', () {

@@ -71,6 +71,11 @@ class Game {
   /// Nur für 6–9: Lesefassung mit Fibelschrift, Bildkarten und Hilfe von selbst
   bool get youngOnly => ageGroups.isNotEmpty && ageGroups.every((a) => a == '6-9');
 
+  /// Kleinkind-Spiel: ausdrücklich ohne Schrecken (scareLevel 0) und ohne Altersangabe. Hier läuft die
+  /// Sicherheit zuerst ruhig (Sperrzone, Lebenszeichen); SOS und Rückruf bleiben laut. Fehlt scareLevel,
+  /// gilt 1, das Spiel ist dann kein Kleinkind-Spiel. Spiele mit ageGroups (auch nur „6-9“) sind es nie.
+  bool get toddler => scareLevel == 0 && ageGroups.isEmpty;
+
   Json get presentation => json['presentation'] as Json? ?? {};
 
   /// Eigene Namen des Spiels für Peilgerät, Akte und Stempel; leer heißt Standard des Genres.

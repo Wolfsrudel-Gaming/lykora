@@ -112,8 +112,13 @@ class _SafetyLayerState extends State<SafetyLayer> {
       _heartbeatCued = false;
     } else if (!_heartbeatCued) {
       _heartbeatCued = true;
-      Fx.instance.buzz(Buzz.safety);
-      Fx.instance.play(Sound.safety, volume: 1);
+      // Kleinkind-Spiel: sanfter Hinweis statt Alarm; sonst laut.
+      if (_c?.game?.toddler ?? false) {
+        Fx.instance.gentleAlert();
+      } else {
+        Fx.instance.buzz(Buzz.safety);
+        Fx.instance.play(Sound.safety, volume: 1);
+      }
     }
   }
 
@@ -206,7 +211,12 @@ class _SafetyLayerState extends State<SafetyLayer> {
         _showRecall = true;
         await Fx.instance.safetyAlarm();
         if (mounted) await Lykora.prefs(context).speak('Achtung, echte Durchsage. Alle zurück zum Sammelpunkt.', rate: 0.45);
+      case 'zone_inside_calm':
+        // Kleinkind-Spiel: erst ein ruhiger Hinweis; nach 20 s in der Zone kommt 'zone_inside' (laut).
+        await Fx.instance.gentleAlert();
       case 'zone_inside':
+        // Eskalation im Kleinkind-Spiel, obwohl das Team die Zone als Irrtum gemeldet hat: kein Alarm ohne Vollbild.
+        if (_c != null && (_c!.game?.toddler ?? false) && _zonePanel(_c!) == null && _c!.zoneAlert != null) return;
         await Fx.instance.safetyAlarm();
         if (mounted) await Lykora.prefs(context).speak('Achtung, echte Durchsage. Ihr seid in einer Sperrzone. Geht sofort zurück.', rate: 0.45);
       case 'zone_near':
@@ -283,7 +293,13 @@ class _SafetyLayerState extends State<SafetyLayer> {
                         else if (panel != null)
                           Positioned.fill(
                             child: BlockSemantics(
-                              child: _ZonePanel(key: ValueKey('zone-${panel.zone?.id}'), alert: panel, onWrongPosition: () => _wrongPosition(panel)),
+                              child: (c.game?.toddler ?? false) && !c.zoneEscalated
+                                  ? _CalmZonePanel(
+                                      key: ValueKey('zone-${panel.zone?.id}'),
+                                      alert: panel,
+                                      onWrongPosition: () => _wrongPosition(panel),
+                                    )
+                                  : _ZonePanel(key: ValueKey('zone-${panel.zone?.id}'), alert: panel, onWrongPosition: () => _wrongPosition(panel)),
                             ),
                           )
                         else if (_safeAgain)
@@ -1073,6 +1089,50 @@ class _ZonePanel extends StatelessWidget {
           style: t.small.copyWith(color: ink),
         ),
       ],
+    );
+  }
+}
+
+/// Kleinkind-Spiele: ruhiger Hinweis ohne Absperrband und ohne „ECHT – KEIN SPIEL“. Nach [zoneEscalateAfter]
+/// ersetzt ihn das laute [_ZonePanel].
+class _CalmZonePanel extends StatelessWidget {
+  const _CalmZonePanel({super.key, required this.alert, required this.onWrongPosition});
+  final ZoneAlert alert;
+  final VoidCallback onWrongPosition;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Lykora.game(context);
+    final t = context.tok;
+    final ink = t.monochrome ? t.p.text : Colors.white;
+    return Material(
+      color: Colors.black,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
+        children: [
+          Center(child: Icon(Icons.explore_rounded, size: 96, color: ink)),
+          const SizedBox(height: 20),
+          _Live(
+            child: Text(
+              'Ihr seid in einem gesperrten Bereich. Geht bitte zurück zum Weg.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontFamily: Fonts.ui, fontSize: 26, fontWeight: FontWeight.w700, color: ink, height: 1.25),
+            ),
+          ),
+          const SizedBox(height: 24),
+          Center(
+            child: DirectionArrow(target: c.game!.field.assemblyPoint.location, color: ink),
+          ),
+          const SizedBox(height: 24),
+          _StripButton(label: 'Meine Position stimmt nicht', icon: Icons.wrong_location_rounded, onTap: onWrongPosition),
+          const SizedBox(height: 16),
+          Text(
+            'Diese Seite schließt sich von selbst, sobald ihr draußen seid.',
+            textAlign: TextAlign.center,
+            style: t.small.copyWith(color: ink),
+          ),
+        ],
+      ),
     );
   }
 }
