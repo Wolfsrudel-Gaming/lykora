@@ -1,0 +1,53 @@
+/* Mitglieder */
+
+.member-name {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.member-name__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.role-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.role-list li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.role-list p {
+  margin: 0;
+  color: var(--muted);
+  font: var(--type-dense);
+}
+
+/* Karte um die Tabelle: ab Tablet läuft die Tabelle bis an den Rand der Karte (schmal sind es Karten ohne Einzug) */
+@media (min-width: 640px) {
+  .members-table .table-wrap {
+    margin-inline: calc(var(--card-pad) * -1);
+  }
+
+  .members-table .table th:first-child,
+  .members-table .table td:first-child {
+    padding-left: var(--card-pad);
+  }
+
+  .members-table .table th:last-child,
+  .members-table .table td:last-child {
+    padding-right: var(--card-pad);
+  }
+}

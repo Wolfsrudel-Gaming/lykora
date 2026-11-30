@@ -1,0 +1,139 @@
+/* Events: Liste, Filter, Probeläufe */
+
+.event-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.event-filter__search {
+  flex: 0 1 280px;
+  min-width: 200px;
+}
+
+.event-name {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-px);
+  min-width: 0;
+}
+
+.event-name__link {
+  color: var(--text);
+  font: var(--type-body-strong);
+  text-decoration: none;
+}
+
+.event-name__link:hover {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+
+.event-name__game {
+  color: var(--muted);
+  font: var(--type-caption);
+}
+
+.event-when {
+  white-space: nowrap;
+}
+
+.event-tests > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-md);
+  color: var(--muted);
+  font: var(--type-body-strong);
+  cursor: pointer;
+  list-style: none;
+}
+
+.event-tests > summary::-webkit-details-marker {
+  display: none;
+}
+
+.event-tests > summary:hover {
+  color: var(--text);
+}
+
+.event-tests__caret {
+  transition: transform var(--dur-hover) var(--ease-out);
+}
+
+.event-tests[open] .event-tests__caret {
+  transform: rotate(90deg);
+}
+
+.event-tests[open] > summary {
+  margin-bottom: var(--space-2);
+}
+
+/* Die Hauptaktion der Zeile bleibt sichtbar (der Baustein blendet Aktionen sonst bis zum Überfahren aus) */
+.event-list .table td.actions .btn {
+  opacity: 1;
+}
+
+/* Event-Detail */
+.event-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.event-code {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--raised);
+}
+
+.event-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.event-link__url {
+  flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font: var(--type-mono);
+}
+
+.event-link__actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.event-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  text-align: center;
+}
+
+.event-qr p {
+  margin: 0;
+}
+
+@media print {
+  .event-page .breadcrumb,
+  .event-page .page-header {
+    display: none;
+  }
+
+  .event-code {
+    background: none;
+    padding: 0;
+  }
+}

@@ -1,0 +1,27 @@
+/* Marke: Wortmarke mit Laternen-Signet. Normal in der Kopfzeile, groß auf Anmeldung und Einstieg. */
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: 600 22px/1 var(--font-brand);
+  letter-spacing: 0.01em;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.wordmark svg {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
+.wordmark--xl {
+  gap: var(--space-3);
+  font-size: 44px;
+}
+
+.wordmark--xl svg {
+  width: 48px;
+  height: 48px;
+}

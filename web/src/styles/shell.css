@@ -1,0 +1,336 @@
+/* Rahmen der App: Kopfzeile, Seitencontainer, Versionshinweis */
+
+.shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Kopfzeile: links Signet und Organisation, Mitte Bereiche, rechts Thema und Konto */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-nav);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.topbar__inner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--bar-h);
+  padding-inline: var(--gutter);
+}
+
+.topbar__brand {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-height: var(--control-md);
+  border-radius: var(--radius-sm);
+}
+
+.topbar__brand .wordmark-text {
+  display: none;
+}
+
+.topbar__sep {
+  flex: none;
+  width: 1px;
+  height: var(--space-6);
+  margin-inline: var(--space-1);
+  background: var(--line);
+}
+
+.topbar__org {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.topbar__org .btn,
+.topbar__user .btn {
+  max-width: 100%;
+}
+
+.topbar__trunc {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar__org .topbar__trunc {
+  max-width: 200px;
+}
+
+.topbar__nav {
+  display: none;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: var(--space-3);
+}
+
+.topbar__link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-md);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font: var(--type-body-strong);
+  text-decoration: none;
+  transition:
+    color var(--dur-hover) var(--ease-out),
+    background-color var(--dur-hover) var(--ease-out);
+}
+
+.topbar__link:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.topbar__link:active {
+  background: var(--press);
+}
+
+.topbar__link[aria-current="page"] {
+  color: var(--text);
+}
+
+/* Unterstrich der aktuellen Seite sitzt auf der Linie der Kopfzeile */
+.topbar__link[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  left: var(--space-3);
+  right: var(--space-3);
+  bottom: calc((var(--bar-h) - var(--control-md)) / -2);
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent-graphic);
+}
+
+.topbar__tools {
+  display: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.topbar__user .btn {
+  gap: var(--space-2);
+  padding-inline: var(--space-2);
+}
+
+.topbar__user-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.topbar__avatar {
+  position: relative;
+  display: inline-flex;
+}
+
+/* Punkt am Avatar: Eine neue Version ist da. */
+.hint-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-graphic);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+.topbar__burger {
+  display: inline-flex;
+}
+
+@media (min-width: 640px) {
+  .topbar__brand .wordmark-text {
+    display: inline;
+  }
+}
+
+@media (min-width: 960px) {
+  .topbar__nav,
+  .topbar__tools {
+    display: flex;
+  }
+
+  .topbar__burger {
+    display: none;
+  }
+}
+
+@media (min-width: 1280px) {
+  .topbar__user-name {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: hidden;
+    clip: auto;
+    max-width: 160px;
+    text-overflow: ellipsis;
+  }
+}
+
+/* Menü am Handy: Sheet mit Bereichen, Konto und Thema */
+.sheet-menu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.sheet-menu__who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.sheet-menu__who strong,
+.sheet-menu__who small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sheet-menu__who small {
+  color: var(--muted);
+  font: var(--type-caption);
+}
+
+.sheet-menu__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sheet-menu__link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-lg);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font: var(--type-body-strong);
+  text-decoration: none;
+}
+
+.sheet-menu__link svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.sheet-menu__link:hover {
+  background: var(--hover);
+}
+
+.sheet-menu__link[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.sheet-menu__link[aria-current="page"] svg {
+  color: var(--accent-text);
+}
+
+.sheet-menu__label {
+  margin: 0;
+}
+
+/* Versionshinweis unter der Kopfzeile */
+.version-band {
+  display: block;
+}
+
+/* Leitstand ab Tablet: genau eine Bildschirmhöhe, die Spalten rollen einzeln. */
+@media (min-width: 900px) {
+  .shell.fill {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+  }
+
+  .shell.fill .main {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
+
+/*
+ * Seitencontainer. Alle Seiten beginnen an derselben linken Kante (Titelkante): .page ist 1120 breit und mittig,
+ * .page--narrow bleibt in demselben Rahmen, begrenzt aber den Inhalt auf 640 und sitzt links, damit die h1 nicht wandert.
+ * .page--wide (1440) ist für Leitstand und Baukasten.
+ */
+.page {
+  width: 100%;
+  max-width: var(--w-page);
+  margin-inline: auto;
+  padding: var(--space-8) var(--gutter) var(--space-16);
+}
+
+.page--wide {
+  max-width: var(--w-wide);
+}
+
+.page--narrow > *,
+.page.narrow > * {
+  max-width: var(--w-narrow);
+}
+
+.page > .page-header {
+  margin-bottom: 0;
+}
+
+/* Alte Seitenköpfe anderer Seiten, bis sie auf PageHeader umgestellt sind */
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+
+.page-head h1 {
+  flex: 1 1 280px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.crumbs a {
+  color: var(--muted);
+}
+
+/* Abschnittskopf in einem Stapel: den Abstand gibt der Stapel, nicht der Kopf */
+.stack > .section-head {
+  margin-bottom: 0;
+}
